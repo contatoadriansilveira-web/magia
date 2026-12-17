@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-  <title>O Dia do Florescer</title>
+  <title>A Semente do Gigante</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
@@ -114,8 +114,8 @@
   <div id="overlay">
     <div class="panel">
       <div class="tag">Floresta Encantada</div>
-      <h1>O Dia do Florescer</h1>
-      <p>Acerte os amigos escondidos atras das arvores com a sua varinha magica. Experiencia WebXR para jogar sentado no Meta Quest 3.</p>
+      <h1>A Semente do Gigante</h1>
+      <p>Desperte o Gigante Semeador, receba a semente magica e faca a floresta florescer com sua varinha. Experiencia WebXR para jogar sentado no Meta Quest 3.</p>
       <button id="btn-play" type="button">Jogar no PC</button>
       <p class="hint">No Quest 3, toque em Enter VR abaixo. No PC, arraste para olhar e clique para lancar magia.</p>
     </div>
@@ -129,10 +129,24 @@
     // Constants & Configuration
     // =========================================================================
     const GOAL_SCORE = 15;
-    const RAY_MAX_DIST = 11.0;
+    const FIREFLY_GOAL = 8;
+    const RAY_MAX_DIST = 12.0;
     const AIM_ASSIST_RADIUS = 0.52;
     const GRIP_RESET_SECONDS = 2.0;
     const EYE_HEIGHT = 1.2;
+
+    const GIGANTE_Z = -28.0;
+    const WALK_STOP_Z = -21.0; // 7m in front of the Gigante Semeador
+    const WALK_DURATION = 16.0; // 21m / 16s ~= 1.31 m/s average with easing
+    const WHITE_FADE_DURATION = 1.0;
+
+    // Relief depth values (meters) for stereo displacement toward the player
+    const DEPTH_ARVORE = 0.70;
+    const DEPTH_PALMEIRA = 0.50;
+    const DEPTH_MOITA = 0.35;
+    const DEPTH_PORTICO = 0.60;
+    const DEPTH_CHAR = 0.28;
+    const DEPTH_GIGANTE = 1.60;
 
     // Pentatonic frequencies (C5 to G6) for cheerful magical chimes
     const PENTATONIC = [
@@ -140,7 +154,6 @@
       1046.50, 1174.66, 1318.51, 1567.98
     ];
 
-    // Deterministic RNG helper
     function makeRng(seed) {
       let s = seed;
       return () => {
@@ -183,7 +196,6 @@
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, 128, 128);
 
-      // Four-point sparkle star overlay
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
       for (let i = 0; i < 8; i++) {
@@ -208,9 +220,27 @@
       c.height = 128;
       const ctx = c.getContext('2d');
       const g = ctx.createRadialGradient(64, 64, 6, 64, 64, 62);
-      g.addColorStop(0.0, 'rgba(18, 36, 20, 0.42)');
-      g.addColorStop(0.55, 'rgba(18, 36, 20, 0.18)');
+      g.addColorStop(0.0, 'rgba(18, 36, 20, 0.44)');
+      g.addColorStop(0.55, 'rgba(18, 36, 20, 0.19)');
       g.addColorStop(1.0, 'rgba(18, 36, 20, 0.0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 128, 128);
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function createRingTexture() {
+      const c = document.createElement('canvas');
+      c.width = 128;
+      c.height = 128;
+      const ctx = c.getContext('2d');
+      const g = ctx.createRadialGradient(64, 64, 34, 64, 64, 62);
+      g.addColorStop(0.0, 'rgba(255, 232, 110, 0.0)');
+      g.addColorStop(0.42, 'rgba(255, 232, 110, 0.0)');
+      g.addColorStop(0.68, 'rgba(255, 240, 145, 0.92)');
+      g.addColorStop(0.84, 'rgba(255, 220, 95, 0.45)');
+      g.addColorStop(1.0, 'rgba(255, 210, 80, 0.0)');
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, 128, 128);
       const tex = new THREE.CanvasTexture(c);
@@ -269,7 +299,7 @@
     }
 
     // =========================================================================
-    // Renderer, Scene & Camera
+    // Renderer, Scene, Player Rig & Camera
     // =========================================================================
     const renderer = new THREE.WebGLRenderer({
       antialias: true,
@@ -291,10 +321,22 @@
     scene.background = skyBgColor;
     scene.fog = new THREE.Fog(0xd4effc, 16, 62);
 
+    // Player rig holding camera and VR controllers for smooth rail movement
+    const rig = new THREE.Group();
+    scene.add(rig);
+
     const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.05, 100);
     camera.position.set(0, EYE_HEIGHT, 0);
     camera.rotation.order = 'YXZ';
-    scene.add(camera);
+    rig.add(camera);
+
+    // Separate top-level scene groups so Cena 1 and Minigame toggle cleanly
+    const cena1Group = new THREE.Group();
+    scene.add(cena1Group);
+
+    const minigameGroup = new THREE.Group();
+    minigameGroup.visible = false;
+    scene.add(minigameGroup);
 
     // =========================================================================
     // Daytime Sunlight (2 lights total for 72fps on Quest 3)
@@ -307,15 +349,15 @@
     scene.add(sunLight);
 
     // =========================================================================
-    // Sky Dome, Sun Glow, 360 Panorama Cylinder & Tiled Ground
+    // Sky Dome, Sun Glow, 360 Panorama Cylinder & Tiled Ground (Follow Rig)
     // =========================================================================
     const textureLoader = new THREE.TextureLoader();
     const glowTex = createGlowTexture();
     const starSparkTex = createStarSparkTexture();
     const shadowTex = createShadowTexture();
+    const ringTex = createRingTexture();
     const transparentPlaceholder = createTransparentPlaceholder();
 
-    // Light blue clear sky dome above
     const skyGeo = new THREE.SphereGeometry(52, 20, 14);
     {
       const pos = skyGeo.attributes.position;
@@ -352,7 +394,6 @@
     skyDome.renderOrder = -3;
     scene.add(skyDome);
 
-    // Warm sun halo high in the sky
     const sunSprite = new THREE.Sprite(new THREE.SpriteMaterial({
       map: glowTex,
       color: 0xfff8cf,
@@ -367,7 +408,7 @@
     sunSprite.renderOrder = -2;
     scene.add(sunSprite);
 
-    // Forest 21:9 panorama cylinder: open, BackSide, radius 30m, eye horizon 1.2m, 2x MirroredRepeatWrapping
+    // Forest 21:9 panorama cylinder (follows rig)
     const ceuTex = textureLoader.load('img/ceu360.jpg');
     ceuTex.colorSpace = THREE.SRGBColorSpace;
     ceuTex.wrapS = THREE.MirroredRepeatWrapping;
@@ -375,7 +416,7 @@
     ceuTex.repeat.set(2, 1);
 
     const panoRadius = 30.0;
-    const panoHeight = (2 * Math.PI * panoRadius / 2) * (9 / 21); // ~40.4m for true 21:9 aspect at 2x repeat
+    const panoHeight = (2 * Math.PI * panoRadius / 2) * (9 / 21);
     const panoGeo = new THREE.CylinderGeometry(panoRadius, panoRadius, panoHeight, 48, 1, true);
     const panoMat = new THREE.MeshBasicMaterial({
       map: ceuTex,
@@ -390,7 +431,7 @@
     panoCylinder.renderOrder = -1;
     scene.add(panoCylinder);
 
-    // Tiled stone ground disc (radius 30m, 1 repeat every ~3m -> 60m / 3m = 20 repeats)
+    // Tiled stone ground disc (radius 30m, 1 repeat every 3.0m, snaps to rig in 3m steps)
     const chaoTex = textureLoader.load('img/chao.jpg');
     chaoTex.colorSpace = THREE.SRGBColorSpace;
     chaoTex.wrapS = THREE.RepeatWrapping;
@@ -407,8 +448,35 @@
     const ground = new THREE.Mesh(groundGeo, groundMat);
     scene.add(ground);
 
+    function syncBackdropToRig() {
+      skyDome.position.set(rig.position.x, 0, rig.position.z);
+      panoCylinder.position.set(rig.position.x, EYE_HEIGHT, rig.position.z);
+      sunSprite.position.set(rig.position.x + 16, 26, rig.position.z - 24);
+      ground.position.set(
+        Math.round(rig.position.x / 3.0) * 3.0,
+        0,
+        Math.round(rig.position.z / 3.0) * 3.0
+      );
+    }
+
+    // White fade dome around active camera for stage 5 transition
+    const whiteFadeMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.0,
+      side: THREE.BackSide,
+      depthTest: false,
+      depthWrite: false,
+      fog: false
+    });
+    const whiteFadeMesh = new THREE.Mesh(new THREE.SphereGeometry(0.45, 16, 12), whiteFadeMat);
+    whiteFadeMesh.visible = false;
+    whiteFadeMesh.renderOrder = 999;
+    whiteFadeMesh.frustumCulled = false;
+    scene.add(whiteFadeMesh);
+
     // =========================================================================
-    // Cutout PNG Vegetation Sprites & Stone Portico
+    // Stereo Relief Shaders (Height-Map Vertex Displacement Toward Player)
     // =========================================================================
     const spriteAniso = Math.min(4, renderer.capabilities.getMaxAnisotropy());
     function loadSpriteTex(path) {
@@ -418,34 +486,128 @@
       return tex;
     }
 
-    const arvoreTex = loadSpriteTex('img/arvore.png');
-    const palmeiraTex = loadSpriteTex('img/palmeira.png');
-    const moitaTex = loadSpriteTex('img/moita.png');
-    const porticoTex = loadSpriteTex('img/portico.png');
+    function loadDepthTex(path) {
+      const tex = textureLoader.load(path);
+      tex.colorSpace = THREE.NoColorSpace;
+      tex.minFilter = THREE.LinearFilter;
+      tex.magFilter = THREE.LinearFilter;
+      tex.generateMipmaps = false;
+      tex.wrapS = THREE.ClampToEdgeWrapping;
+      tex.wrapT = THREE.ClampToEdgeWrapping;
+      return tex;
+    }
 
-    function createSpriteMat(tex) {
-      return new THREE.MeshBasicMaterial({
-        map: tex,
-        alphaTest: 0.5,
+    const RELIEF_VERT = `
+      uniform sampler2D uDepthMap;
+      uniform float uDepth;
+      varying vec2 vUv;
+      #include <fog_pars_vertex>
+
+      void main() {
+        vUv = uv;
+        float h = texture2D(uDepthMap, uv).r;
+        vec3 transformed = position;
+        transformed.z += h * uDepth;
+        vec4 mvPosition = modelViewMatrix * vec4(transformed, 1.0);
+        gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+      }
+    `;
+
+    const RELIEF_FRAG = `
+      uniform sampler2D uMap;
+      uniform sampler2D uDepthMap;
+      uniform float uShadeStrength;
+      varying vec2 vUv;
+      #include <fog_pars_fragment>
+
+      void main() {
+        vec4 tex = texture2D(uMap, vUv);
+        if (tex.a < 0.5) discard;
+
+        vec2 stepUv = vec2(0.008, 0.008);
+        float dL = texture2D(uDepthMap, vUv - vec2(stepUv.x, 0.0)).r;
+        float dR = texture2D(uDepthMap, vUv + vec2(stepUv.x, 0.0)).r;
+        float dD = texture2D(uDepthMap, vUv - vec2(0.0, stepUv.y)).r;
+        float dU = texture2D(uDepthMap, vUv + vec2(0.0, stepUv.y)).r;
+        vec3 n = normalize(vec3((dL - dR) * 2.2, (dD - dU) * 2.2, 0.58));
+        float ndotl = dot(n, normalize(vec3(0.0, 0.42, 0.90)));
+        float shade = mix(1.0, clamp(0.84 + 0.22 * ndotl, 0.80, 1.06), uShadeStrength);
+
+        gl_FragColor = vec4(tex.rgb * shade, 1.0);
+        #include <fog_fragment>
+        #include <colorspace_fragment>
+      }
+    `;
+
+    function createReliefMat(colorTex, depthTex, depthMeters, shadeStrength = 0.65) {
+      return new THREE.ShaderMaterial({
+        vertexShader: RELIEF_VERT,
+        fragmentShader: RELIEF_FRAG,
+        uniforms: THREE.UniformsUtils.merge([
+          THREE.UniformsLib.fog,
+          {
+            uMap: { value: colorTex },
+            uDepthMap: { value: depthTex },
+            uDepth: { value: depthMeters },
+            uShadeStrength: { value: shadeStrength }
+          }
+        ]),
+        fog: true,
         transparent: false,
         side: THREE.DoubleSide
       });
     }
 
-    const arvoreMat = createSpriteMat(arvoreTex);
-    const palmeiraMat = createSpriteMat(palmeiraTex);
-    const moitaMat = createSpriteMat(moitaTex);
-    const porticoMat = createSpriteMat(porticoTex);
+    const arvoreTex = loadSpriteTex('img/arvore.png');
+    const arvoreDepthTex = loadDepthTex('img/arvore_d.png');
+    const palmeiraTex = loadSpriteTex('img/palmeira.png');
+    const palmeiraDepthTex = loadDepthTex('img/palmeira_d.png');
+    const moitaTex = loadSpriteTex('img/moita.png');
+    const moitaDepthTex = loadDepthTex('img/moita_d.png');
+    const porticoTex = loadSpriteTex('img/portico.png');
+    const porticoDepthTex = loadDepthTex('img/portico_d.png');
 
-    const unitSpriteGeo = new THREE.PlaneGeometry(1, 1);
-    unitSpriteGeo.translate(0, 0.5, 0);
+    const arvoreMat = createReliefMat(arvoreTex, arvoreDepthTex, DEPTH_ARVORE, 0.72);
+    const palmeiraMat = createReliefMat(palmeiraTex, palmeiraDepthTex, DEPTH_PALMEIRA, 0.65);
+    const moitaMat = createReliefMat(moitaTex, moitaDepthTex, DEPTH_MOITA, 0.60);
+    const porticoMat = createReliefMat(porticoTex, porticoDepthTex, DEPTH_PORTICO, 0.75);
+
+    // Subdivided relief planes (~64x96 for tall cutouts, 64x48 for wide bushes)
+    const unitReliefGeo = new THREE.PlaneGeometry(1, 1, 64, 96);
+    unitReliefGeo.translate(0, 0.5, 0);
+    unitReliefGeo.computeBoundingSphere();
+    unitReliefGeo.boundingSphere.radius += 2.0;
+
+    const moitaReliefGeo = new THREE.PlaneGeometry(1, 1, 64, 48);
+    moitaReliefGeo.translate(0, 0.5, 0);
+    moitaReliefGeo.computeBoundingSphere();
+    moitaReliefGeo.boundingSphere.radius += 1.5;
 
     const ARVORE_ASPECT = 893 / 1077;
     const PALMEIRA_ASPECT = 629 / 1088;
     const MOITA_ASPECT = 1138 / 781;
     const PORTICO_ASPECT = 870 / 623;
 
-    const swaySprites = [];
+    const sharedShadowMat = new THREE.MeshBasicMaterial({
+      map: shadowTex,
+      transparent: true,
+      depthWrite: false
+    });
+    const unitShadowGeo = new THREE.PlaneGeometry(1, 1);
+    unitShadowGeo.rotateX(-Math.PI / 2);
+
+    function createCircularShadow(diameter, yOffset = 0.014) {
+      const m = new THREE.Mesh(unitShadowGeo, sharedShadowMat);
+      m.scale.set(diameter, 1, diameter);
+      m.position.y = yOffset;
+      return m;
+    }
+
+    // =========================================================================
+    // Minigame Scenery (Inside minigameGroup)
+    // =========================================================================
+    const minigameSwaySprites = [];
 
     // 1. Stone Portico Highlight at Center Background (0, 0, -9.5), Static
     {
@@ -454,28 +616,21 @@
       const porticoRoot = new THREE.Group();
       porticoRoot.position.set(0, 0, -9.5);
       porticoRoot.lookAt(0, 0, 0);
-      scene.add(porticoRoot);
+      minigameGroup.add(porticoRoot);
 
-      const porticoMesh = new THREE.Mesh(unitSpriteGeo, porticoMat);
+      const porticoMesh = new THREE.Mesh(unitReliefGeo, porticoMat);
       porticoMesh.scale.set(pWidth, pHeight, 1);
       porticoMesh.position.y = -0.02;
       porticoRoot.add(porticoMesh);
 
-      const pillarShadowMat = new THREE.MeshBasicMaterial({
-        map: shadowTex,
-        transparent: true,
-        depthWrite: false
-      });
-      const pillarShadowGeo = new THREE.PlaneGeometry(2.2, 1.5);
       for (const sx of [-2.15, 2.15]) {
-        const ps = new THREE.Mesh(pillarShadowGeo, pillarShadowMat);
-        ps.rotation.x = -Math.PI / 2;
-        ps.position.set(sx, 0.012, 0);
+        const ps = createCircularShadow(2.0, 0.012);
+        ps.position.x = sx;
         porticoRoot.add(ps);
       }
     }
 
-    // 2. 9 Thick Hiding Trees (img/arvore.png, 5.4m to 6.3m, Center Open for Portico Sign)
+    // 2. 9 Thick Hiding Trees (img/arvore.png + arvore_d.png, circular ground shadows)
     const HIDING_TREE_SPECS = [
       { deg: -82, dist: 4.1, height: 5.4, mirror: false, sideBias:  1, forceSide: true },
       { deg: -68, dist: 4.9, height: 5.6, mirror: true,  sideBias:  1, forceSide: true },
@@ -489,11 +644,6 @@
     ];
 
     const hidingTrees = [];
-    const treeShadowMat = new THREE.MeshBasicMaterial({
-      map: shadowTex,
-      transparent: true,
-      depthWrite: false
-    });
 
     for (let i = 0; i < HIDING_TREE_SPECS.length; i++) {
       const sp = HIDING_TREE_SPECS[i];
@@ -506,25 +656,19 @@
       const root = new THREE.Group();
       root.position.set(x, 0, z);
       root.lookAt(0, 0, 0);
-      scene.add(root);
+      minigameGroup.add(root);
 
       const swayGroup = new THREE.Group();
       swayGroup.position.y = -0.04;
       root.add(swayGroup);
 
-      const treeMesh = new THREE.Mesh(unitSpriteGeo, arvoreMat);
+      const treeMesh = new THREE.Mesh(unitReliefGeo, arvoreMat);
       treeMesh.scale.set(sp.mirror ? -w : w, h, 1);
       swayGroup.add(treeMesh);
 
-      const treeShadow = new THREE.Mesh(
-        new THREE.PlaneGeometry(w * 0.85, w * 0.52),
-        treeShadowMat
-      );
-      treeShadow.rotation.x = -Math.PI / 2;
-      treeShadow.position.y = 0.012;
+      const treeShadow = createCircularShadow(w * 0.78, 0.012);
       root.add(treeShadow);
 
-      // Compute outward radial and right tangent vectors relative to origin
       const forward = new THREE.Vector3(x, 0, z).normalize();
       const right = new THREE.Vector3(-forward.z, 0, forward.x).normalize();
 
@@ -544,36 +688,36 @@
       });
     }
 
-    function addCrossedFoliageSprite(x, z, height, aspect, mat, mirror, crossAngle, speed, ampZ, ampX, phase, ySink) {
+    // Single relief plane facing local origin for palms and bushes
+    function addReliefFoliageSprite(
+      parentGroup, swayList, x, z, lookTargetX, lookTargetZ,
+      height, aspect, geo, mat, mirror, speed, ampZ, ampX, phase, ySink
+    ) {
       const width = height * aspect;
       const root = new THREE.Group();
       root.position.set(x, 0, z);
-      root.lookAt(0, 0, 0);
-      scene.add(root);
+      root.lookAt(lookTargetX, 0, lookTargetZ);
+      parentGroup.add(root);
 
       const swayGroup = new THREE.Group();
       swayGroup.position.y = ySink;
       root.add(swayGroup);
 
-      const planeA = new THREE.Mesh(unitSpriteGeo, mat);
-      planeA.scale.set(mirror ? -width : width, height, 1);
-      swayGroup.add(planeA);
+      const plane = new THREE.Mesh(geo, mat);
+      plane.scale.set(mirror ? -width : width, height, 1);
+      swayGroup.add(plane);
 
-      const planeB = new THREE.Mesh(unitSpriteGeo, mat);
-      planeB.scale.set(mirror ? width * 0.94 : -width * 0.94, height * 0.96, 1);
-      planeB.rotation.y = crossAngle;
-      swayGroup.add(planeB);
-
-      swaySprites.push({
+      swayList.push({
         group: swayGroup,
         speed,
         ampZ,
         ampX,
         phase
       });
+      return root;
     }
 
-    // 3. 10 Tropical Palms (img/palmeira.png, 5.4m to 6.9m, Between & Behind Hiding Trees)
+    // 3. 10 Tropical Palms (single relief plane facing local origin)
     {
       const rand = makeRng(4419);
       const palmSpecs = [
@@ -593,10 +737,10 @@
         const rad = THREE.MathUtils.degToRad(ps.deg);
         const x = Math.sin(rad) * ps.dist;
         const z = -Math.cos(rad) * ps.dist;
-        const crossAngle = (i % 2 === 0 ? 1 : -1) * (0.86 + rand() * 0.16);
-        addCrossedFoliageSprite(
-          x, z, ps.height, PALMEIRA_ASPECT, palmeiraMat, ps.mirror,
-          crossAngle,
+        addReliefFoliageSprite(
+          minigameGroup, minigameSwaySprites,
+          x, z, 0, 0,
+          ps.height, PALMEIRA_ASPECT, unitReliefGeo, palmeiraMat, ps.mirror,
           1.05 + rand() * 0.35,
           0.018 + rand() * 0.008,
           0.008 + rand() * 0.005,
@@ -606,11 +750,10 @@
       }
     }
 
-    // 4. 30 Tropical Bushes (img/moita.png, 0.6m to 1.3m, Outer Tree Feet & Borders, Clear of Characters)
+    // 4. 30 Tropical Bushes (single relief plane facing local origin)
     {
       const rand = makeRng(7321);
 
-      // 9 bushes tucked on the non-peeking outer foot of each hiding tree
       for (let i = 0; i < hidingTrees.length; i++) {
         const ht = hidingTrees[i];
         const outerLat = -ht.sideBias * (ht.trunkRadius + 0.38 + rand() * 0.25);
@@ -618,9 +761,10 @@
         const bx = ht.pos.x + ht.right.x * outerLat + ht.forward.x * backDepth;
         const bz = ht.pos.z + ht.right.z * outerLat + ht.forward.z * backDepth;
         const h = 0.62 + rand() * 0.28;
-        addCrossedFoliageSprite(
-          bx, bz, h, MOITA_ASPECT, moitaMat, i % 2 === 0,
-          (i % 2 === 0 ? 1 : -1) * (0.84 + rand() * 0.20),
+        addReliefFoliageSprite(
+          minigameGroup, minigameSwaySprites,
+          bx, bz, 0, 0,
+          h, MOITA_ASPECT, moitaReliefGeo, moitaMat, i % 2 === 0,
           1.35 + rand() * 0.45,
           0.020 + rand() * 0.010,
           0.010 + rand() * 0.006,
@@ -629,13 +773,13 @@
         );
       }
 
-      // 2 bushes flanking the portico stone bases
       for (let i = 0; i < 2; i++) {
         const sx = i === 0 ? -3.55 : 3.55;
         const h = 0.94 + rand() * 0.18;
-        addCrossedFoliageSprite(
-          sx, -9.15, h, MOITA_ASPECT, moitaMat, i === 1,
-          (i === 0 ? 0.90 : -0.90),
+        addReliefFoliageSprite(
+          minigameGroup, minigameSwaySprites,
+          sx, -9.15, 0, 0,
+          h, MOITA_ASPECT, moitaReliefGeo, moitaMat, i === 1,
           1.42 + rand() * 0.30,
           0.022,
           0.010,
@@ -644,7 +788,6 @@
         );
       }
 
-      // 19 perimeter and border bushes behind the trees and around sides/rear
       const borderBushes = [
         { deg: -96, dist: 6.4,  h: 0.98 },
         { deg: -86, dist: 7.9,  h: 1.12 },
@@ -671,9 +814,10 @@
         const rad = THREE.MathUtils.degToRad(bb.deg);
         const bx = Math.sin(rad) * bb.dist;
         const bz = -Math.cos(rad) * bb.dist;
-        addCrossedFoliageSprite(
-          bx, bz, bb.h, MOITA_ASPECT, moitaMat, i % 2 === 1,
-          (i % 2 === 0 ? 1 : -1) * (0.82 + rand() * 0.24),
+        addReliefFoliageSprite(
+          minigameGroup, minigameSwaySprites,
+          bx, bz, 0, 0,
+          bb.h, MOITA_ASPECT, moitaReliefGeo, moitaMat, i % 2 === 1,
           1.35 + rand() * 0.50,
           0.022 + rand() * 0.010,
           0.010 + rand() * 0.006,
@@ -683,7 +827,7 @@
       }
     }
 
-    // 5. Flying Butterflies (2 InstancedMeshes for Left/Right Flapping Wings)
+    // 5. Flying Butterflies (in minigameGroup)
     const BUTTERFLY_COUNT = 18;
     const butterflies = [];
     const bfWingGeoL = new THREE.PlaneGeometry(0.11, 0.14);
@@ -721,15 +865,16 @@
       }
       bfLeftInst.instanceColor.needsUpdate = true;
       bfRightInst.instanceColor.needsUpdate = true;
-      scene.add(bfLeftInst, bfRightInst);
+      minigameGroup.add(bfLeftInst, bfRightInst);
     }
 
     // =========================================================================
-    // 3 Characters: menino, gnomo, dino (9:16 VideoTexture Chroma Key + PNG Fallback)
+    // Chroma Key + Relief Shader (Characters & Gigante)
     // =========================================================================
     const CHARACTER_SPECS = [
       {
         name: 'menino',
+        label: 'Valdirzinho',
         charHeight: 1.50,
         keyMode: 0, // magenta #FF00FF
         keyCbCr: new THREE.Vector2(0.331264, 0.418688),
@@ -737,6 +882,7 @@
       },
       {
         name: 'gnomo',
+        label: 'Nomo',
         charHeight: 1.25,
         keyMode: 1, // blue #0000FF
         keyCbCr: new THREE.Vector2(0.500000, -0.081312),
@@ -744,6 +890,7 @@
       },
       {
         name: 'dino',
+        label: 'Saulinho',
         charHeight: 1.90,
         keyMode: 0, // magenta #FF00FF
         keyCbCr: new THREE.Vector2(0.331264, 0.418688),
@@ -751,17 +898,27 @@
       }
     ];
 
-    const CHROMA_VERT = `
+    const CHROMA_RELIEF_VERT = `
+      uniform sampler2D uDepthMap;
+      uniform float uDepth;
       varying vec2 vUv;
+      varying float vViewDist;
+
       void main() {
         vUv = uv;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        float h = texture2D(uDepthMap, uv).r;
+        vec3 transformed = position;
+        transformed.z += h * uDepth;
+        vec4 mvPosition = modelViewMatrix * vec4(transformed, 1.0);
+        vViewDist = -mvPosition.z;
+        gl_Position = projectionMatrix * mvPosition;
       }
     `;
 
-    const CHROMA_FRAG = `
+    const CHROMA_RELIEF_FRAG = `
       uniform sampler2D uVideoMap;
       uniform sampler2D uPngMap;
+      uniform sampler2D uDepthMap;
       uniform float uUseVideo;
       uniform vec2 uKeyCbCr;
       uniform float uKeyMode;
@@ -769,8 +926,11 @@
       uniform float uSmoothness;
       uniform float uSpillRange;
       uniform vec3 uTint;
+      uniform float uShadeStrength;
+      uniform float uFogAmt;
 
       varying vec2 vUv;
+      varying float vViewDist;
 
       vec2 rgbToCbCr(vec3 c) {
         float cb = -0.168736 * c.r - 0.331264 * c.g + 0.500000 * c.b;
@@ -778,7 +938,21 @@
         return vec2(cb, cr);
       }
 
+      float reliefShade(vec2 uv) {
+        vec2 stepUv = vec2(0.008, 0.008);
+        float dL = texture2D(uDepthMap, uv - vec2(stepUv.x, 0.0)).r;
+        float dR = texture2D(uDepthMap, uv + vec2(stepUv.x, 0.0)).r;
+        float dD = texture2D(uDepthMap, uv - vec2(0.0, stepUv.y)).r;
+        float dU = texture2D(uDepthMap, uv + vec2(0.0, stepUv.y)).r;
+        vec3 n = normalize(vec3((dL - dR) * 1.8, (dD - dU) * 1.8, 0.65));
+        float ndotl = dot(n, normalize(vec3(0.0, 0.38, 0.92)));
+        return mix(1.0, clamp(0.88 + 0.16 * ndotl, 0.85, 1.05), uShadeStrength);
+      }
+
       void main() {
+        vec3 outCol;
+        float outAlpha;
+
         if (uUseVideo > 0.5) {
           vec4 tex = texture2D(uVideoMap, vUv);
           vec3 col = tex.rgb;
@@ -786,7 +960,6 @@
           float d = distance(cbcr, uKeyCbCr);
 
           if (uKeyMode < 0.5) {
-            // Magenta chroma key (#FF00FF) with smooth edge and spill suppression
             float rbMin = min(col.r, col.b);
             float rbDiff = abs(col.r - col.b);
             float magRatio = max(0.0, rbMin - col.g) - rbDiff * 0.45;
@@ -800,9 +973,9 @@
             col.b -= excess * 0.88 * spillMask;
             col.g += excess * 0.14 * spillMask;
 
-            gl_FragColor = vec4(clamp(col, 0.0, 1.0) * uTint, alpha);
+            outCol = clamp(col, 0.0, 1.0);
+            outAlpha = alpha;
           } else {
-            // Blue chroma key (#0000FF) with smooth edge and spill suppression
             float rgMax = max(col.r, col.g);
             float blueRatio = max(0.0, col.b - rgMax);
             float dAdj = d - clamp(blueRatio * 0.14, 0.0, 0.08);
@@ -814,15 +987,52 @@
             col.r += blueRatio * 0.08 * spillMask;
             col.g += blueRatio * 0.08 * spillMask;
 
-            gl_FragColor = vec4(clamp(col, 0.0, 1.0) * uTint, alpha);
+            outCol = clamp(col, 0.0, 1.0);
+            outAlpha = alpha;
           }
         } else {
           vec4 tex = texture2D(uPngMap, vUv);
           if (tex.a < 0.06) discard;
-          gl_FragColor = vec4(tex.rgb * uTint, tex.a);
+          outCol = tex.rgb;
+          outAlpha = tex.a;
         }
+
+        outCol *= reliefShade(vUv) * uTint;
+
+        if (uFogAmt > 0.01) {
+          float fogFactor = smoothstep(16.0, 62.0, vViewDist) * uFogAmt;
+          vec3 fogColSrgb = vec3(0.831, 0.937, 0.988);
+          outCol = mix(outCol, fogColSrgb, fogFactor);
+        }
+
+        gl_FragColor = vec4(outCol, outAlpha);
       }
     `;
+
+    function createChromaReliefMat(pngTex, depthTex, depthMeters, keyCbCr, keyMode, fogAmt = 0.0) {
+      return new THREE.ShaderMaterial({
+        vertexShader: CHROMA_RELIEF_VERT,
+        fragmentShader: CHROMA_RELIEF_FRAG,
+        uniforms: {
+          uVideoMap: { value: transparentPlaceholder },
+          uPngMap: { value: pngTex },
+          uDepthMap: { value: depthTex },
+          uDepth: { value: depthMeters },
+          uUseVideo: { value: 0.0 },
+          uKeyCbCr: { value: keyCbCr.clone() },
+          uKeyMode: { value: keyMode },
+          uSimilarity: { value: 0.26 },
+          uSmoothness: { value: 0.11 },
+          uSpillRange: { value: 0.24 },
+          uTint: { value: new THREE.Vector3(1, 1, 1) },
+          uShadeStrength: { value: 0.48 },
+          uFogAmt: { value: fogAmt }
+        },
+        transparent: true,
+        side: THREE.DoubleSide,
+        depthWrite: true
+      });
+    }
 
     const characters = [];
     const videoBin = document.createElement('div');
@@ -831,7 +1041,6 @@
 
     for (let i = 0; i < CHARACTER_SPECS.length; i++) {
       const spec = CHARACTER_SPECS[i];
-      // Character occupies ~85% of the 9:16 vertical frame
       const planeH = spec.charHeight / 0.85;
       const planeW = planeH * (9 / 16);
 
@@ -860,63 +1069,49 @@
       pngTex.magFilter = THREE.LinearFilter;
       pngTex.generateMipmaps = false;
 
-      const mat = new THREE.ShaderMaterial({
-        vertexShader: CHROMA_VERT,
-        fragmentShader: CHROMA_FRAG,
-        uniforms: {
-          uVideoMap: { value: transparentPlaceholder },
-          uPngMap: { value: pngTex },
-          uUseVideo: { value: 0.0 },
-          uKeyCbCr: { value: spec.keyCbCr.clone() },
-          uKeyMode: { value: spec.keyMode },
-          uSimilarity: { value: 0.26 },
-          uSmoothness: { value: 0.11 },
-          uSpillRange: { value: 0.24 },
-          uTint: { value: new THREE.Vector3(1, 1, 1) }
-        },
-        transparent: true,
-        side: THREE.DoubleSide,
-        depthWrite: true
-      });
+      const depthTex = loadDepthTex(`img/${spec.name}_d.png`);
+
+      const mat = createChromaReliefMat(pngTex, depthTex, DEPTH_CHAR, spec.keyCbCr, spec.keyMode, 0.0);
 
       const root = new THREE.Group();
       root.visible = false;
-      scene.add(root);
+      minigameGroup.add(root);
 
-      const planeGeo = new THREE.PlaneGeometry(planeW, planeH);
-      // Slight downward offset so feet rest directly on ground y = 0
+      const planeGeo = new THREE.PlaneGeometry(planeW, planeH, 64, 96);
       planeGeo.translate(0, planeH * 0.48, 0);
+      planeGeo.computeBoundingSphere();
+      planeGeo.boundingSphere.radius += 0.6;
 
       const mesh = new THREE.Mesh(planeGeo, mat);
       root.add(mesh);
 
-      // Soft contact shadow at feet
-      const shadowMesh = new THREE.Mesh(
-        new THREE.PlaneGeometry(planeW * 0.92, planeW * 0.55),
-        new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false })
-      );
-      shadowMesh.rotation.x = -Math.PI / 2;
-      shadowMesh.position.y = 0.015;
+      const shadowMesh = createCircularShadow(planeW * 0.92, 0.015);
       root.add(shadowMesh);
 
       const ch = {
         index: i,
         name: spec.name,
+        label: spec.label,
         charHeight: spec.charHeight,
         planeW,
         planeH,
+        planeGeo,
+        pngTex,
+        depthTex,
+        keyCbCr: spec.keyCbCr,
+        keyMode: spec.keyMode,
         hitRadius: Math.max(0.45, planeW * 0.55),
         burstColor: spec.burstColor,
         video,
         videoTex,
         videoBound: false,
         videoFailed: false,
-        videoSegment: 'wave', // 'wave' (0..3.9) or 'celebrate' (4.0..7.9)
+        videoSegment: 'wave',
         mat,
         root,
         mesh,
         shadowMesh,
-        state: 'hidden', // 'hidden' | 'emerging' | 'waving' | 'retreating' | 'celebrating' | 'finale' | 'showcase'
+        state: 'hidden',
         stateTime: 0,
         stayDuration: 4.0,
         hideDelay: 0.2 + i * 0.5,
@@ -940,17 +1135,576 @@
       characters.push(ch);
     }
 
+    // =========================================================================
+    // CENA 1 "O chamado": 28m Alameda, Gigante Semeador, Friends, Fireflies & Seed
+    // =========================================================================
+    const cena1World = new THREE.Group();
+    cena1Group.add(cena1World);
+
+    const cena1SwaySprites = [];
+    const cena1Trees = [];
+
+    // Decorative mossy stone curbs framing the 28m tiled avenue (1 InstancedMesh)
+    {
+      const rand = makeRng(2107);
+      const stoneGeo = new THREE.DodecahedronGeometry(0.24, 0);
+      stoneGeo.scale(1.3, 0.42, 1.5);
+      const stoneMat = new THREE.MeshLambertMaterial({ color: 0x9aa68f });
+      const pairs = 26;
+      const curbInst = new THREE.InstancedMesh(stoneGeo, stoneMat, pairs * 2);
+      const dummy = new THREE.Object3D();
+      const col = new THREE.Color();
+      let idx = 0;
+      for (let i = 0; i < pairs; i++) {
+        const z = 0.5 - i * 1.08;
+        for (const side of [-1, 1]) {
+          const x = side * (2.68 + (rand() - 0.5) * 0.16);
+          dummy.position.set(x, 0.04, z + (rand() - 0.5) * 0.15);
+          dummy.rotation.set((rand() - 0.5) * 0.12, rand() * Math.PI, (rand() - 0.5) * 0.12);
+          const sc = 0.82 + rand() * 0.42;
+          dummy.scale.set(sc, sc * (0.85 + rand() * 0.35), sc);
+          dummy.updateMatrix();
+          curbInst.setMatrixAt(idx, dummy.matrix);
+          col.setHSL(0.26 + rand() * 0.06, 0.18 + rand() * 0.10, 0.52 + rand() * 0.12);
+          curbInst.setColorAt(idx, col);
+          idx++;
+        }
+      }
+      curbInst.instanceMatrix.needsUpdate = true;
+      curbInst.instanceColor.needsUpdate = true;
+      cena1World.add(curbInst);
+    }
+
+    // Alameda trees, palms and bushes at varied depths for rich VR parallax
+    {
+      const rand = makeRng(3381);
+
+      function addCena1Tree(x, z, height, mirror) {
+        const w = height * ARVORE_ASPECT;
+        const root = new THREE.Group();
+        root.position.set(x, 0, z);
+        const lookZ = Math.max(WALK_STOP_Z, Math.min(0, z + 4.5));
+        root.lookAt(0, 0, lookZ);
+        cena1World.add(root);
+
+        const swayGroup = new THREE.Group();
+        swayGroup.position.y = -0.04;
+        root.add(swayGroup);
+
+        const mesh = new THREE.Mesh(unitReliefGeo, arvoreMat);
+        mesh.scale.set(mirror ? -w : w, height, 1);
+        swayGroup.add(mesh);
+
+        const sh = createCircularShadow(w * 0.80, 0.013);
+        root.add(sh);
+
+        cena1Trees.push({
+          swayGroup,
+          speed: 0.88 + rand() * 0.32,
+          amp: 0.010 + rand() * 0.004,
+          phase: rand() * Math.PI * 2
+        });
+      }
+
+      // Midground flanking trees along both sides of the 28m alameda + framing the Gigante
+      const treePositions = [
+        { x: -4.4, z: -2.2,  h: 5.8, m: false },
+        { x:  4.5, z: -3.1,  h: 6.1, m: true  },
+        { x: -4.8, z: -7.0,  h: 6.4, m: true  },
+        { x:  4.6, z: -7.9,  h: 5.9, m: false },
+        { x: -4.5, z: -12.0, h: 6.2, m: false },
+        { x:  5.0, z: -13.0, h: 6.6, m: true  },
+        { x: -5.2, z: -17.0, h: 6.0, m: true  },
+        { x:  4.7, z: -17.8, h: 6.3, m: false },
+        { x: -5.4, z: -22.2, h: 6.5, m: false },
+        { x:  5.5, z: -22.6, h: 6.2, m: true  },
+        { x: -6.4, z: -26.8, h: 7.2, m: true  },
+        { x:  6.5, z: -26.8, h: 7.0, m: false },
+        { x: -8.6, z: -30.5, h: 7.4, m: false },
+        { x:  8.6, z: -30.5, h: 7.4, m: true  }
+      ];
+      for (let i = 0; i < treePositions.length; i++) {
+        const tp = treePositions[i];
+        addCena1Tree(tp.x, tp.z, tp.h, tp.m);
+      }
+
+      // Deep background parallax palms (single relief plane)
+      const palmPositions = [
+        { x: -7.8, z: -0.5,  h: 6.4, m: true  },
+        { x:  8.0, z: -1.4,  h: 6.8, m: false },
+        { x: -8.4, z: -5.6,  h: 7.2, m: false },
+        { x:  8.2, z: -6.2,  h: 6.6, m: true  },
+        { x: -8.8, z: -10.4, h: 7.5, m: true  },
+        { x:  8.9, z: -11.2, h: 7.1, m: false },
+        { x: -8.6, z: -15.5, h: 6.9, m: false },
+        { x:  8.5, z: -16.4, h: 7.4, m: true  },
+        { x: -9.2, z: -20.6, h: 7.6, m: true  },
+        { x:  9.1, z: -21.2, h: 7.2, m: false },
+        { x: -9.8, z: -25.4, h: 8.0, m: false },
+        { x:  9.8, z: -25.8, h: 7.8, m: true  },
+        { x: -5.2, z: -31.8, h: 8.4, m: true  },
+        { x:  5.2, z: -31.8, h: 8.2, m: false }
+      ];
+      for (let i = 0; i < palmPositions.length; i++) {
+        const pp = palmPositions[i];
+        const lookZ = Math.max(WALK_STOP_Z, Math.min(0, pp.z + 5.0));
+        addReliefFoliageSprite(
+          cena1World, cena1SwaySprites,
+          pp.x, pp.z, 0, lookZ,
+          pp.h, PALMEIRA_ASPECT, unitReliefGeo, palmeiraMat, pp.m,
+          1.0 + rand() * 0.35,
+          0.017 + rand() * 0.008,
+          0.008 + rand() * 0.004,
+          rand() * Math.PI * 2,
+          -0.05
+        );
+      }
+
+      // Near foreground parallax bushes lining the stone walkway (single relief plane)
+      const bushPositions = [
+        { x: -3.2, z: -1.4,  h: 0.85, m: false },
+        { x:  3.3, z: -2.0,  h: 0.92, m: true  },
+        { x: -3.5, z: -4.8,  h: 1.05, m: true  },
+        { x:  3.2, z: -5.4,  h: 0.88, m: false },
+        { x: -3.3, z: -8.8,  h: 0.96, m: false },
+        { x:  3.6, z: -9.6,  h: 1.12, m: true  },
+        { x: -3.4, z: -13.2, h: 1.02, m: true  },
+        { x:  3.3, z: -14.0, h: 0.90, m: false },
+        { x: -3.6, z: -17.6, h: 1.08, m: false },
+        { x:  3.5, z: -18.5, h: 0.95, m: true  },
+        { x: -3.8, z: -21.8, h: 1.04, m: true  },
+        { x:  3.8, z: -22.2, h: 1.00, m: false },
+        { x: -4.5, z: -25.2, h: 1.18, m: false },
+        { x:  4.6, z: -25.4, h: 1.15, m: true  },
+        { x: -5.6, z: -28.0, h: 1.25, m: true  },
+        { x:  5.6, z: -28.0, h: 1.25, m: false },
+        { x: -6.4, z: -11.5, h: 1.18, m: false },
+        { x:  6.4, z: -15.5, h: 1.16, m: true  }
+      ];
+      for (let i = 0; i < bushPositions.length; i++) {
+        const bp = bushPositions[i];
+        const lookZ = Math.max(WALK_STOP_Z, Math.min(0, bp.z + 3.5));
+        addReliefFoliageSprite(
+          cena1World, cena1SwaySprites,
+          bp.x, bp.z, 0, lookZ,
+          bp.h, MOITA_ASPECT, moitaReliefGeo, moitaMat, bp.m,
+          1.35 + rand() * 0.45,
+          0.020 + rand() * 0.008,
+          0.009 + rand() * 0.005,
+          rand() * Math.PI * 2,
+          -0.03
+        );
+      }
+    }
+
+    // Gigante Semeador: 11m tall, feet on ground, 9:16 video + PNG fallback + 1.6m stereo relief
+    const GIGANTE_HEIGHT = 11.0;
+    const GIGANTE_PLANE_H = GIGANTE_HEIGHT / 0.85;
+    const GIGANTE_PLANE_W = GIGANTE_PLANE_H * (9 / 16);
+
+    const giganteVideo = document.createElement('video');
+    giganteVideo.src = 'img/gigante.mp4';
+    giganteVideo.muted = true;
+    giganteVideo.defaultMuted = true;
+    giganteVideo.playsInline = true;
+    giganteVideo.setAttribute('playsinline', '');
+    giganteVideo.setAttribute('webkit-playsinline', '');
+    giganteVideo.preload = 'auto';
+    giganteVideo.loop = false;
+    videoBin.appendChild(giganteVideo);
+
+    const giganteVideoTex = new THREE.VideoTexture(giganteVideo);
+    giganteVideoTex.minFilter = THREE.LinearFilter;
+    giganteVideoTex.magFilter = THREE.LinearFilter;
+    giganteVideoTex.generateMipmaps = false;
+
+    const gigantePngTex = textureLoader.load('img/gigante.png', (t) => {
+      t.minFilter = THREE.LinearFilter;
+      t.magFilter = THREE.LinearFilter;
+      t.generateMipmaps = false;
+    });
+    gigantePngTex.minFilter = THREE.LinearFilter;
+    gigantePngTex.magFilter = THREE.LinearFilter;
+    gigantePngTex.generateMipmaps = false;
+
+    const giganteDepthTex = loadDepthTex('img/gigante_d.png');
+
+    const giganteMat = createChromaReliefMat(
+      gigantePngTex,
+      giganteDepthTex,
+      DEPTH_GIGANTE,
+      new THREE.Vector2(0.331264, 0.418688), // magenta #FF00FF
+      0,
+      0.55 // subtle atmospheric depth from 28m, completely clear at 7m
+    );
+
+    const giganteGeo = new THREE.PlaneGeometry(GIGANTE_PLANE_W, GIGANTE_PLANE_H, 64, 96);
+    giganteGeo.translate(0, GIGANTE_PLANE_H * 0.465, 0);
+    giganteGeo.computeBoundingSphere();
+    giganteGeo.boundingSphere.radius += 2.5;
+
+    const giganteRoot = new THREE.Group();
+    giganteRoot.position.set(0, 0, GIGANTE_Z);
+    cena1World.add(giganteRoot);
+
+    const giganteMesh = new THREE.Mesh(giganteGeo, giganteMat);
+    giganteMesh.frustumCulled = false;
+    giganteRoot.add(giganteMesh);
+
+    const giganteShadow = createCircularShadow(GIGANTE_PLANE_W * 1.05, 0.015);
+    giganteRoot.add(giganteShadow);
+
+    let giganteVideoBound = false;
+    let giganteVideoFailed = false;
+    let giganteVideoState = 'idle'; // 'idle' | 'priming' | 'paused05' | 'playing' | 'frozen'
+
+    giganteVideo.addEventListener('error', () => {
+      giganteVideoFailed = true;
+      giganteMat.uniforms.uUseVideo.value = 0.0;
+    });
+    giganteVideo.addEventListener('seeked', () => {
+      giganteVideoTex.needsUpdate = true;
+    });
+    giganteVideo.load();
+
+    // 3 Cena 1 Friends (Valdirzinho, Nomo, Saulinho) sharing decoded videos & textures
+    const cena1Friends = [];
+    for (let i = 0; i < characters.length; i++) {
+      const src = characters[i];
+      const mat = createChromaReliefMat(src.pngTex, src.depthTex, DEPTH_CHAR, src.keyCbCr, src.keyMode, 0.0);
+      const root = new THREE.Group();
+      cena1Group.add(root);
+
+      const mesh = new THREE.Mesh(src.planeGeo, mat);
+      root.add(mesh);
+
+      const shadowMesh = createCircularShadow(src.planeW * 0.92, 0.015);
+      root.add(shadowMesh);
+
+      let inviteRing = null;
+      if (src.name === 'gnomo') {
+        inviteRing = new THREE.Mesh(
+          new THREE.PlaneGeometry(1.18, 1.18),
+          new THREE.MeshBasicMaterial({
+            map: ringTex,
+            transparent: true,
+            opacity: 0.9,
+            depthWrite: false
+          })
+        );
+        inviteRing.rotation.x = -Math.PI / 2;
+        inviteRing.position.y = 0.022;
+        root.add(inviteRing);
+      }
+
+      cena1Friends.push({
+        index: i,
+        name: src.name,
+        charHeight: src.charHeight,
+        planeW: src.planeW,
+        hitRadius: src.hitRadius,
+        burstColor: src.burstColor,
+        src,
+        mat,
+        root,
+        mesh,
+        shadowMesh,
+        inviteRing,
+        hoverAmount: 0,
+        hitFlash: 0,
+        hitCenter: new THREE.Vector3(),
+        phase: i * 1.9
+      });
+    }
+
+    // 8 Golden Fireflies for Cena 1 Stage 3
+    const FIREFLY_ANCHORS = [
+      { x: -1.95, y: 1.85, z: -24.8, rx: 0.28, ry: 0.22, rz: 0.22, sp: 1.35 },
+      { x: -1.55, y: 2.95, z: -25.4, rx: 0.34, ry: 0.24, rz: 0.25, sp: 1.15 },
+      { x: -2.25, y: 3.75, z: -26.0, rx: 0.32, ry: 0.26, rz: 0.24, sp: 1.45 },
+      { x: -0.65, y: 4.25, z: -26.1, rx: 0.30, ry: 0.20, rz: 0.26, sp: 1.25 },
+      { x:  0.72, y: 4.15, z: -26.0, rx: 0.30, ry: 0.22, rz: 0.24, sp: 1.40 },
+      { x:  2.20, y: 3.60, z: -25.8, rx: 0.34, ry: 0.25, rz: 0.26, sp: 1.20 },
+      { x:  1.58, y: 2.75, z: -25.2, rx: 0.32, ry: 0.22, rz: 0.22, sp: 1.50 },
+      { x:  1.95, y: 1.80, z: -24.7, rx: 0.28, ry: 0.20, rz: 0.24, sp: 1.30 }
+    ];
+
+    const firefliesGroup = new THREE.Group();
+    firefliesGroup.visible = false;
+    cena1Group.add(firefliesGroup);
+
+    const fireflyCoreGeo = new THREE.OctahedronGeometry(0.085, 1);
+    const fireflies = [];
+    for (let i = 0; i < FIREFLY_GOAL; i++) {
+      const a = FIREFLY_ANCHORS[i];
+      const group = new THREE.Group();
+      firefliesGroup.add(group);
+
+      const coreMat = new THREE.MeshBasicMaterial({ color: 0xfff39c });
+      const core = new THREE.Mesh(fireflyCoreGeo, coreMat);
+      group.add(core);
+
+      const halo = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: starSparkTex,
+        color: 0xffd84a,
+        transparent: true,
+        opacity: 0.96,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      }));
+      halo.scale.setScalar(0.56);
+      group.add(halo);
+
+      const softGlow = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: glowTex,
+        color: 0xffc833,
+        transparent: true,
+        opacity: 0.72,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      }));
+      softGlow.scale.setScalar(0.88);
+      group.add(softGlow);
+
+      fireflies.push({
+        index: i,
+        anchor: a,
+        group,
+        core,
+        halo,
+        softGlow,
+        pos: new THREE.Vector3(a.x, a.y, a.z),
+        active: false,
+        caught: false,
+        hoverAmount: 0,
+        phase: i * 1.37
+      });
+    }
+
+    // Falling Forest Leaves for Cena 1 Stage 4 (1 InstancedMesh)
+    const CENA1_LEAF_COUNT = 76;
+    const leafGeo = new THREE.PlaneGeometry(0.14, 0.085);
+    const cena1LeavesInst = new THREE.InstancedMesh(
+      leafGeo,
+      new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide }),
+      CENA1_LEAF_COUNT
+    );
+    cena1LeavesInst.frustumCulled = false;
+    cena1LeavesInst.visible = false;
+    cena1Group.add(cena1LeavesInst);
+
+    const lfX = new Float32Array(CENA1_LEAF_COUNT);
+    const lfY = new Float32Array(CENA1_LEAF_COUNT);
+    const lfZ = new Float32Array(CENA1_LEAF_COUNT);
+    const lfVX = new Float32Array(CENA1_LEAF_COUNT);
+    const lfVY = new Float32Array(CENA1_LEAF_COUNT);
+    const lfVZ = new Float32Array(CENA1_LEAF_COUNT);
+    const lfRX = new Float32Array(CENA1_LEAF_COUNT);
+    const lfRY = new Float32Array(CENA1_LEAF_COUNT);
+    const lfRZ = new Float32Array(CENA1_LEAF_COUNT);
+    const lfScale = new Float32Array(CENA1_LEAF_COUNT);
+    const lfPhase = new Float32Array(CENA1_LEAF_COUNT);
+    let cena1LeavesActive = false;
+
+    {
+      const leafPalette = [0x46b849, 0x7fd647, 0xd8c63b, 0xffd24a, 0x359641, 0xa8d948];
+      const col = new THREE.Color();
+      for (let i = 0; i < CENA1_LEAF_COUNT; i++) {
+        col.setHex(leafPalette[i % leafPalette.length]);
+        cena1LeavesInst.setColorAt(i, col);
+        lfPhase[i] = i * 0.89;
+      }
+      cena1LeavesInst.instanceColor.needsUpdate = true;
+    }
+
+    function setCena1LeavesActive(active) {
+      cena1LeavesActive = active;
+      cena1LeavesInst.visible = active;
+      if (!active) return;
+      for (let i = 0; i < CENA1_LEAF_COUNT; i++) {
+        lfX[i] = (Math.random() - 0.5) * 11.0;
+        lfY[i] = 3.2 + Math.random() * 7.5;
+        lfZ[i] = WALK_STOP_Z - 0.5 - Math.random() * 9.0;
+        lfVX[i] = (Math.random() - 0.5) * 0.35;
+        lfVY[i] = -(0.65 + Math.random() * 0.55);
+        lfVZ[i] = (Math.random() - 0.5) * 0.35;
+        lfRX[i] = Math.random() * Math.PI * 2;
+        lfRY[i] = Math.random() * Math.PI * 2;
+        lfRZ[i] = Math.random() * Math.PI * 2;
+        lfScale[i] = 0.85 + Math.random() * 0.75;
+      }
+    }
+
+    // Glowing 3D Golden Cocoa Seed (Sculpted Ribbed Cocoa Pod) for Stages 4-5
+    const seedGroup = new THREE.Group();
+    seedGroup.visible = false;
+    cena1Group.add(seedGroup);
+
+    const seedGeo = new THREE.SphereGeometry(0.105, 20, 14);
+    {
+      const pos = seedGeo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const vx = pos.getX(i);
+        const vy = pos.getY(i);
+        const vz = pos.getZ(i);
+        const theta = Math.atan2(vz, vx);
+        const ny = vy / 0.105; // -1..1
+        // Taper tips gently and add 8 classic cocoa pod longitudinal ribs
+        const taper = 1.0 - 0.22 * (ny * ny);
+        const rib = 1.0 + 0.12 * Math.cos(theta * 8.0) * (1.0 - ny * ny);
+        pos.setXYZ(i, vx * 0.68 * taper * rib, vy * 1.42, vz * 0.68 * taper * rib);
+      }
+      seedGeo.computeVertexNormals();
+    }
+
+    const seedMat = new THREE.MeshLambertMaterial({
+      color: 0xffd747,
+      emissive: 0xa66b00
+    });
+    const seedMesh = new THREE.Mesh(seedGeo, seedMat);
+    seedGroup.add(seedMesh);
+
+    const seedInnerGlow = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: glowTex,
+      color: 0xffe46b,
+      transparent: true,
+      opacity: 0.92,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    }));
+    seedInnerGlow.scale.setScalar(0.62);
+    seedGroup.add(seedInnerGlow);
+
+    const seedStarHalo = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: starSparkTex,
+      color: 0xfff5ad,
+      transparent: true,
+      opacity: 0.96,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    }));
+    seedStarHalo.scale.setScalar(0.54);
+    seedGroup.add(seedStarHalo);
+
+    const SEED_START_POS = new THREE.Vector3(0.35, 3.65, GIGANTE_Z + 1.45);
+    const SEED_END_POS = new THREE.Vector3(0.0, EYE_HEIGHT - 0.06, WALK_STOP_Z - 0.8);
+    const seedWorldPos = new THREE.Vector3().copy(SEED_START_POS);
+    let seedHover = 0;
+    let seedTriggered = false;
+
+    // =========================================================================
+    // Video Unlock & Synchronization (Characters + Gigante)
+    // =========================================================================
     function unlockVideos() {
       for (let i = 0; i < characters.length; i++) {
         const ch = characters[i];
         if (ch.videoFailed) continue;
         if (ch.video.paused) {
           const p = ch.video.play();
-          if (p && typeof p.catch === 'function') {
-            p.catch(() => {});
+          if (p && typeof p.catch === 'function') p.catch(() => {});
+        }
+      }
+      if (!giganteVideoFailed) {
+        if (appMode === 'cena1' && cena1Stage <= 3) {
+          if (giganteVideoState === 'idle') {
+            giganteVideoState = 'priming';
+            const p = giganteVideo.play();
+            if (p && typeof p.catch === 'function') p.catch(() => {});
+          }
+        } else if (appMode === 'cena1' && cena1Stage === 4) {
+          if (giganteVideoState !== 'playing' && giganteVideoState !== 'frozen') {
+            startGiganteAwakenVideo();
+          } else if (giganteVideoState === 'playing' && giganteVideo.paused) {
+            const p = giganteVideo.play();
+            if (p && typeof p.catch === 'function') p.catch(() => {});
+          }
+        } else if (appMode === 'cena1' && cena1Stage === 5) {
+          if (giganteVideoState === 'idle') {
+            freezeGiganteAtEnd();
           }
         }
       }
+    }
+
+    function pauseGiganteAtIdle() {
+      if (giganteVideoFailed) return;
+      if (giganteVideo.readyState >= 2) {
+        giganteVideo.pause();
+        try { giganteVideo.currentTime = 0.5; } catch (_) {}
+        giganteVideoState = 'paused05';
+        giganteVideoTex.needsUpdate = true;
+      } else if (giganteVideoState !== 'idle') {
+        giganteVideoState = 'priming';
+      }
+    }
+
+    function startGiganteAwakenVideo() {
+      if (giganteVideoFailed) return;
+      giganteVideo.loop = false;
+      giganteVideoState = 'playing';
+      if (giganteVideo.readyState >= 1) {
+        try { giganteVideo.currentTime = 2.0; } catch (_) {}
+      }
+      const p = giganteVideo.play();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    }
+
+    function freezeGiganteAtEnd() {
+      if (giganteVideoFailed) return;
+      giganteVideoState = 'frozen';
+      giganteVideo.pause();
+      if (giganteVideo.readyState >= 1) {
+        try { giganteVideo.currentTime = 7.9; } catch (_) {}
+        giganteVideoTex.needsUpdate = true;
+      }
+    }
+
+    function updateGiganteVideo() {
+      if (giganteVideoFailed) {
+        giganteMat.uniforms.uUseVideo.value = 0.0;
+        return;
+      }
+      const v = giganteVideo;
+      const hasFrame = v.readyState >= 2 && v.videoWidth > 0;
+      if (hasFrame && !giganteVideoBound) {
+        giganteMat.uniforms.uVideoMap.value = giganteVideoTex;
+        giganteVideoBound = true;
+      }
+
+      if (hasFrame) {
+        if (giganteVideoState === 'priming') {
+          if (!v.seeking) {
+            if (v.currentTime < 0.42 || v.currentTime > 0.72) {
+              try { v.currentTime = 0.5; } catch (_) {}
+            } else {
+              v.pause();
+              giganteVideoState = 'paused05';
+              giganteVideoTex.needsUpdate = true;
+            }
+          }
+        } else if (giganteVideoState === 'paused05') {
+          if (!v.paused) v.pause();
+        } else if (giganteVideoState === 'playing') {
+          if (!v.seeking) {
+            if (v.currentTime < 1.90) {
+              try { v.currentTime = 2.0; } catch (_) {}
+            } else if (v.currentTime >= 7.88 || v.ended) {
+              v.pause();
+              try { v.currentTime = 7.9; } catch (_) {}
+              giganteVideoState = 'frozen';
+              giganteVideoTex.needsUpdate = true;
+            }
+          }
+        } else if (giganteVideoState === 'frozen') {
+          if (!v.paused) v.pause();
+          if (!v.seeking && v.currentTime < 7.75) {
+            try { v.currentTime = 7.9; } catch (_) {}
+          }
+        }
+      }
+
+      const showVideo = hasFrame && giganteVideoBound && giganteVideoState !== 'idle';
+      giganteMat.uniforms.uUseVideo.value = showVideo ? 1.0 : 0.0;
     }
 
     function setCharacterSegment(ch, seg) {
@@ -970,15 +1724,19 @@
     function updateCharacterVideo(ch) {
       if (ch.videoFailed) {
         ch.mat.uniforms.uUseVideo.value = 0.0;
+        cena1Friends[ch.index].mat.uniforms.uUseVideo.value = 0.0;
         return;
       }
       const v = ch.video;
       const ready = v.readyState >= 2 && v.videoWidth > 0 && !v.paused && !v.ended;
       if (ready && !ch.videoBound) {
         ch.mat.uniforms.uVideoMap.value = ch.videoTex;
+        cena1Friends[ch.index].mat.uniforms.uVideoMap.value = ch.videoTex;
         ch.videoBound = true;
       }
-      ch.mat.uniforms.uUseVideo.value = ready ? 1.0 : 0.0;
+      const useVal = ready ? 1.0 : 0.0;
+      ch.mat.uniforms.uUseVideo.value = useVal;
+      cena1Friends[ch.index].mat.uniforms.uUseVideo.value = useVal;
 
       if (ready && !v.seeking) {
         const t = v.currentTime;
@@ -1005,7 +1763,7 @@
 
     const pPositions = new Float32Array(POOL_SIZE * 3);
     const pColors = new Float32Array(POOL_SIZE * 3);
-    const pType = new Uint8Array(POOL_SIZE); // 0=off, 1=pollen, 2=dust/trail, 3=star burst
+    const pType = new Uint8Array(POOL_SIZE);
     const pLife = new Float32Array(POOL_SIZE);
     const pMaxLife = new Float32Array(POOL_SIZE);
     const pVX = new Float32Array(POOL_SIZE);
@@ -1023,7 +1781,6 @@
       pPositions[i * 3 + 1] = -999;
     }
 
-    // Golden sunlit pollen drifting gently in the clearing
     {
       const rand = makeRng(6248);
       const pollenTints = [
@@ -1121,8 +1878,30 @@
       );
     }
 
+    function spawnLightExplosion(center) {
+      for (let i = 0; i < 85; i++) {
+        const theta = Math.random() * Math.PI * 2;
+        const phi = (Math.random() - 0.5) * Math.PI;
+        const speed = 1.2 + Math.random() * 3.8;
+        const warm = Math.random() < 0.65;
+        spawnTransient(
+          2,
+          center.x + (Math.random() - 0.5) * 0.12,
+          center.y + (Math.random() - 0.5) * 0.12,
+          center.z + (Math.random() - 0.5) * 0.12,
+          Math.cos(theta) * Math.cos(phi) * speed,
+          Math.sin(phi) * speed + 0.35,
+          Math.sin(theta) * Math.cos(phi) * speed,
+          1.0,
+          warm ? 0.94 : 1.0,
+          warm ? 0.55 : 0.92,
+          0.65 + Math.random() * 0.55
+        );
+      }
+    }
+
     // =========================================================================
-    // Pooled 3D Fluttering Petals & Stars (InstancedMesh: Hit Bursts + Finale Rain)
+    // Pooled 3D Fluttering Petals & Stars (Minigame Hit Bursts + Finale Rain)
     // =========================================================================
     const PETAL_RAIN_COUNT = 160;
     const PETAL_BURST_COUNT = 100;
@@ -1135,7 +1914,7 @@
       PETAL_TOTAL
     );
     petalInst.frustumCulled = false;
-    scene.add(petalInst);
+    minigameGroup.add(petalInst);
 
     const ptActive = new Uint8Array(PETAL_TOTAL);
     const ptX = new Float32Array(PETAL_TOTAL);
@@ -1170,8 +1949,7 @@
     }
 
     let petalBurstCursor = 0;
-    function spawnHitBurst(center, tintColor) {
-      // 1. Golden & tinted sparkling stars
+    function spawnHitBurst(center, tintColor, withPetals = true) {
       for (let i = 0; i < 30; i++) {
         const theta = Math.random() * Math.PI * 2;
         const speed = 0.65 + Math.random() * 1.9;
@@ -1193,7 +1971,7 @@
         );
       }
 
-      // 2. Fluttering colorful 3D petals
+      if (!withPetals) return;
       for (let i = 0; i < 24; i++) {
         const idx = PETAL_RAIN_COUNT + petalBurstCursor;
         petalBurstCursor = (petalBurstCursor + 1) % PETAL_BURST_COUNT;
@@ -1266,95 +2044,134 @@
     }
 
     // =========================================================================
-    // Pooled Magic Projectiles (Launched from Wand Tip with Aim Assist)
+    // Floating 3D UI: Cena 1 Subtitles + Firefly Counter + Minigame UI
     // =========================================================================
-    const MAX_PROJECTILES = 12;
-    const projGeo = new THREE.OctahedronGeometry(0.075, 0);
-    const projectiles = [];
-
-    for (let i = 0; i < MAX_PROJECTILES; i++) {
-      const group = new THREE.Group();
-      group.visible = false;
-      scene.add(group);
-
-      const coreMat = new THREE.MeshBasicMaterial({ color: 0xfff4a8 });
-      const core = new THREE.Mesh(projGeo, coreMat);
-      group.add(core);
-
-      const aura = new THREE.Sprite(new THREE.SpriteMaterial({
-        map: starSparkTex,
-        color: 0xffe066,
+    // Cena 1 readable 3D subtitle panel (attached to rig)
+    const subtitleLabel = createLabelTexture(1280, 260, () => {});
+    const subtitleMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.64, 0.33),
+      new THREE.MeshBasicMaterial({
+        map: subtitleLabel.tex,
         transparent: true,
         opacity: 0.96,
-        blending: THREE.NormalBlending,
         depthWrite: false
-      }));
-      aura.scale.setScalar(0.46);
-      group.add(aura);
+      })
+    );
+    subtitleMesh.position.set(0, 0.68, -2.20);
+    subtitleMesh.rotation.x = -0.18;
+    subtitleMesh.renderOrder = 20;
+    rig.add(subtitleMesh);
 
-      projectiles.push({
-        active: false,
-        group,
-        core,
-        aura,
-        pos: new THREE.Vector3(),
-        vel: new THREE.Vector3(),
-        targetChar: null,
-        targetRestart: false,
-        inputSource: null,
-        age: 0,
-        trailAccum: 0
-      });
+    function setSubtitleText(fullText) {
+      const { ctx, canvas, tex } = subtitleLabel;
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+      if (!fullText) {
+        subtitleMesh.visible = false;
+        tex.needsUpdate = true;
+        return;
+      }
+      subtitleMesh.visible = true;
+
+      drawRoundedRect(ctx, 18, 18, w - 36, h - 36, 36);
+      ctx.fillStyle = 'rgba(16, 48, 28, 0.86)';
+      ctx.fill();
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = 'rgba(255, 224, 118, 0.90)';
+      ctx.stroke();
+
+      const colonIdx = fullText.indexOf(':');
+      const speaker = colonIdx >= 0 ? fullText.slice(0, colonIdx + 1) : '';
+      const body = colonIdx >= 0 ? fullText.slice(colonIdx + 1).trim() : fullText;
+
+      ctx.font = '700 44px system-ui, -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.40)';
+      ctx.shadowBlur = 8;
+
+      const words = body.split(' ');
+      const lines = [];
+      const maxWidth = w - 120;
+      let current = speaker ? (speaker + ' ') : '';
+      for (let i = 0; i < words.length; i++) {
+        const test = current ? (current + (current.endsWith(' ') ? '' : ' ') + words[i]) : words[i];
+        if (ctx.measureText(test).width > maxWidth && current.trim().length > 0) {
+          lines.push(current.trim());
+          current = words[i];
+        } else {
+          current = test;
+        }
+      }
+      if (current.trim().length > 0) lines.push(current.trim());
+
+      const lineH = 58;
+      const startY = h / 2 - ((lines.length - 1) * lineH) / 2 + 2;
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        const y = startY + i * lineH;
+        if (i === 0 && speaker && line.startsWith(speaker)) {
+          const rest = line.slice(speaker.length);
+          const spW = ctx.measureText(speaker).width;
+          const restW = ctx.measureText(rest).width;
+          const totalW = spW + restW;
+          const leftX = (w - totalW) / 2;
+          ctx.textAlign = 'left';
+          ctx.fillStyle = '#ffe46b';
+          ctx.fillText(speaker, leftX, y);
+          ctx.fillStyle = '#fffdf0';
+          ctx.fillText(rest, leftX + spW, y);
+          ctx.textAlign = 'center';
+        } else {
+          ctx.fillStyle = '#fffdf0';
+          ctx.fillText(line, w / 2, y);
+        }
+      }
+      tex.needsUpdate = true;
     }
 
-    let projCursor = 0;
-    const _launchTargetPos = new THREE.Vector3();
-    const _launchDir = new THREE.Vector3();
+    // Cena 1 Stage 3 firefly counter ("0 / 8" .. "8 / 8") attached to rig
+    const fireflyCounterLabel = createLabelTexture(420, 128, () => {});
+    const fireflyCounterMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.46, 0.14),
+      new THREE.MeshBasicMaterial({
+        map: fireflyCounterLabel.tex,
+        transparent: true,
+        opacity: 0.95,
+        depthWrite: false
+      })
+    );
+    fireflyCounterMesh.position.set(0, 0.39, -2.08);
+    fireflyCounterMesh.rotation.x = -0.26;
+    fireflyCounterMesh.visible = false;
+    fireflyCounterMesh.renderOrder = 20;
+    rig.add(fireflyCounterMesh);
 
-    function launchMagic(origin, dir, assistHit, inputSource) {
-      const p = projectiles[projCursor];
-      projCursor = (projCursor + 1) % MAX_PROJECTILES;
+    function updateFireflyCounterLabel(count) {
+      const { ctx, canvas, tex } = fireflyCounterLabel;
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+      drawRoundedRect(ctx, 14, 14, w - 28, h - 28, 30);
+      ctx.fillStyle = 'rgba(20, 62, 34, 0.82)';
+      ctx.fill();
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = count >= FIREFLY_GOAL
+        ? 'rgba(255, 224, 96, 0.96)'
+        : 'rgba(255, 232, 130, 0.78)';
+      ctx.stroke();
 
-      p.active = true;
-      p.group.visible = true;
-      p.pos.copy(origin);
-      p.group.position.copy(origin);
-      p.age = 0;
-      p.trailAccum = 0;
-      p.inputSource = inputSource;
-      p.targetChar = assistHit.character || null;
-      p.targetRestart = !!assistHit.restart;
-
-      _launchDir.copy(dir).normalize();
-      if (p.targetRestart) {
-        _launchDir.subVectors(restartBtnCenter, origin).normalize();
-      } else if (p.targetChar) {
-        _launchTargetPos.copy(p.targetChar.hitCenter);
-        _launchDir.subVectors(_launchTargetPos, origin).normalize();
-      }
-
-      const speed = 11.5;
-      p.vel.copy(_launchDir).multiplyScalar(speed);
-
-      playCastSound(origin);
-      if (inputSource) {
-        triggerHaptics(inputSource, 0.22, 45);
-      }
+      ctx.font = '700 54px system-ui, -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#ffe97d';
+      ctx.fillText(`${count} / ${FIREFLY_GOAL}`, w / 2, h / 2 + 2);
+      tex.needsUpdate = true;
     }
+    updateFireflyCounterLabel(0);
 
-    function clearProjectiles() {
-      for (let i = 0; i < projectiles.length; i++) {
-        projectiles[i].active = false;
-        projectiles[i].group.visible = false;
-        projectiles[i].targetChar = null;
-        projectiles[i].targetRestart = false;
-      }
-    }
-
-    // =========================================================================
-    // Floating 3D UI (CanvasTextures)
-    // =========================================================================
-    // 1. Initial prompt: "Acerte os amigos com magia"
+    // Minigame UI (inside minigameGroup)
     const introLabel = createLabelTexture(1024, 220, (ctx, w, h) => {
       ctx.clearRect(0, 0, w, h);
       drawRoundedRect(ctx, 18, 22, w - 36, h - 44, 34);
@@ -1382,9 +2199,8 @@
       })
     );
     introMesh.position.set(0, 1.56, -2.5);
-    scene.add(introMesh);
+    minigameGroup.add(introMesh);
 
-    // 2. Discreet counter below in front ("0 / 15")
     const counterLabel = createLabelTexture(420, 128, () => {});
     const counterMesh = new THREE.Mesh(
       new THREE.PlaneGeometry(0.46, 0.14),
@@ -1397,7 +2213,7 @@
     );
     counterMesh.position.set(0, 0.48, -2.05);
     counterMesh.rotation.x = -0.32;
-    scene.add(counterMesh);
+    minigameGroup.add(counterMesh);
 
     function updateCounterLabel(count) {
       const { ctx, canvas, tex } = counterLabel;
@@ -1422,10 +2238,9 @@
     }
     updateCounterLabel(0);
 
-    // 3. Victory text "A floresta floresceu" + 3D magic-hittable button "De novo"
     const victoryGroup = new THREE.Group();
     victoryGroup.visible = false;
-    scene.add(victoryGroup);
+    minigameGroup.add(victoryGroup);
 
     const victoryLabel = createLabelTexture(1024, 240, (ctx, w, h) => {
       ctx.clearRect(0, 0, w, h);
@@ -1488,7 +2303,103 @@
     let restartBtnHover = 0;
 
     // =========================================================================
-    // WebAudio Spatial Synthesizer (Bell Chime, Cast Sparkle & Victory Chord)
+    // Pooled Magic Projectiles (Launched from Wand Tip with Aim Assist)
+    // =========================================================================
+    const MAX_PROJECTILES = 12;
+    const projGeo = new THREE.OctahedronGeometry(0.075, 0);
+    const projectiles = [];
+
+    for (let i = 0; i < MAX_PROJECTILES; i++) {
+      const group = new THREE.Group();
+      group.visible = false;
+      scene.add(group);
+
+      const coreMat = new THREE.MeshBasicMaterial({ color: 0xfff4a8 });
+      const core = new THREE.Mesh(projGeo, coreMat);
+      group.add(core);
+
+      const aura = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: starSparkTex,
+        color: 0xffe066,
+        transparent: true,
+        opacity: 0.96,
+        blending: THREE.NormalBlending,
+        depthWrite: false
+      }));
+      aura.scale.setScalar(0.46);
+      group.add(aura);
+
+      projectiles.push({
+        active: false,
+        group,
+        core,
+        aura,
+        pos: new THREE.Vector3(),
+        vel: new THREE.Vector3(),
+        targetKind: null, // 'minigameChar' | 'restart' | 'nomo' | 'firefly' | 'seed'
+        targetChar: null,
+        targetFirefly: null,
+        inputSource: null,
+        age: 0,
+        trailAccum: 0
+      });
+    }
+
+    let projCursor = 0;
+    const _launchTargetPos = new THREE.Vector3();
+    const _launchDir = new THREE.Vector3();
+
+    function launchMagic(origin, dir, assistHit, inputSource) {
+      const p = projectiles[projCursor];
+      projCursor = (projCursor + 1) % MAX_PROJECTILES;
+
+      p.active = true;
+      p.group.visible = true;
+      p.pos.copy(origin);
+      p.group.position.copy(origin);
+      p.age = 0;
+      p.trailAccum = 0;
+      p.inputSource = inputSource;
+      p.targetKind = assistHit.kind || null;
+      p.targetChar = assistHit.character || null;
+      p.targetFirefly = assistHit.firefly || null;
+
+      _launchDir.copy(dir).normalize();
+      if (p.targetKind === 'restart') {
+        _launchDir.subVectors(restartBtnCenter, origin).normalize();
+      } else if (p.targetKind === 'minigameChar' && p.targetChar) {
+        _launchTargetPos.copy(p.targetChar.hitCenter);
+        _launchDir.subVectors(_launchTargetPos, origin).normalize();
+      } else if (p.targetKind === 'nomo') {
+        _launchTargetPos.copy(cena1Friends[1].hitCenter);
+        _launchDir.subVectors(_launchTargetPos, origin).normalize();
+      } else if (p.targetKind === 'firefly' && p.targetFirefly) {
+        _launchDir.subVectors(p.targetFirefly.pos, origin).normalize();
+      } else if (p.targetKind === 'seed') {
+        _launchDir.subVectors(seedWorldPos, origin).normalize();
+      }
+
+      const speed = 11.5;
+      p.vel.copy(_launchDir).multiplyScalar(speed);
+
+      playCastSound(origin);
+      if (inputSource) {
+        triggerHaptics(inputSource, 0.22, 45);
+      }
+    }
+
+    function clearProjectiles() {
+      for (let i = 0; i < projectiles.length; i++) {
+        projectiles[i].active = false;
+        projectiles[i].group.visible = false;
+        projectiles[i].targetKind = null;
+        projectiles[i].targetChar = null;
+        projectiles[i].targetFirefly = null;
+      }
+    }
+
+    // =========================================================================
+    // WebAudio Spatial Synthesizer
     // =========================================================================
     let audioCtx = null;
 
@@ -1534,7 +2445,7 @@
       }
     }
 
-    function playCastSound(worldPos) {
+    function playCastSound() {
       if (!audioCtx || audioCtx.state !== 'running') return;
       const now = audioCtx.currentTime;
       const g = audioCtx.createGain();
@@ -1560,7 +2471,7 @@
       panner.panningModel = 'HRTF';
       panner.distanceModel = 'inverse';
       panner.refDistance = 1.5;
-      panner.maxDistance = 16;
+      panner.maxDistance = 18;
       panner.rolloffFactor = 0.85;
       if (panner.positionX) {
         panner.positionX.setValueAtTime(worldPos.x, now);
@@ -1606,6 +2517,48 @@
       osc1.stop(now + 1.6);
       osc2.stop(now + 1.6);
       osc3.stop(now + 1.6);
+    }
+
+    function playGiantAwakenChord() {
+      if (!audioCtx || audioCtx.state !== 'running') return;
+      const now = audioCtx.currentTime;
+      const notes = [130.81, 196.00, 261.63, 329.63, 392.00, 493.88, 587.33, 783.99];
+      notes.forEach((freq, idx) => {
+        const start = now + idx * 0.14;
+        const g = audioCtx.createGain();
+        g.gain.setValueAtTime(0.0001, start);
+        g.gain.linearRampToValueAtTime(idx < 2 ? 0.14 : 0.095, start + 0.18);
+        g.gain.exponentialRampToValueAtTime(0.0001, start + 4.2);
+        g.connect(audioCtx.destination);
+
+        const osc = audioCtx.createOscillator();
+        osc.type = idx < 2 ? 'triangle' : 'sine';
+        osc.frequency.setValueAtTime(freq, start);
+        osc.connect(g);
+        osc.start(start);
+        osc.stop(start + 4.3);
+      });
+    }
+
+    function playSeedFlashChord() {
+      if (!audioCtx || audioCtx.state !== 'running') return;
+      const now = audioCtx.currentTime;
+      const notes = [523.25, 659.25, 783.99, 1046.50, 1318.51, 1567.98];
+      notes.forEach((freq, idx) => {
+        const start = now + idx * 0.045;
+        const g = audioCtx.createGain();
+        g.gain.setValueAtTime(0.0001, start);
+        g.gain.linearRampToValueAtTime(0.11, start + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, start + 1.6);
+        g.connect(audioCtx.destination);
+
+        const osc = audioCtx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, start);
+        osc.connect(g);
+        osc.start(start);
+        osc.stop(start + 1.65);
+      });
     }
 
     function playVictoryChord() {
@@ -1658,8 +2611,16 @@
       }
     }
 
+    function pulseAllControllers(intensity, duration) {
+      for (let i = 0; i < controllers.length; i++) {
+        if (controllers[i].connected && controllers[i].inputSource) {
+          triggerHaptics(controllers[i].inputSource, intensity, duration);
+        }
+      }
+    }
+
     // =========================================================================
-    // VR Controllers & Magic Wands
+    // VR Controllers & Magic Wands (Attached to Player Rig)
     // =========================================================================
     const wandHandleGeo = new THREE.CylinderGeometry(0.007, 0.013, 0.30, 7);
     wandHandleGeo.rotateX(Math.PI / 2);
@@ -1675,7 +2636,7 @@
 
     for (let i = 0; i < 2; i++) {
       const ctrl = renderer.xr.getController(i);
-      scene.add(ctrl);
+      rig.add(ctrl);
 
       const wandGroup = new THREE.Group();
       wandGroup.visible = false;
@@ -1746,9 +2707,7 @@
         tipDot,
         connected: false,
         inputSource: null,
-        hoveredChar: null,
-        hoveredRestart: false,
-        prevHoveredId: -1,
+        prevHoverKey: '',
         squeezing: false,
         squeezeTime: 0,
         squeezeTriggered: false,
@@ -1771,8 +2730,7 @@
         state.tipDot.material.opacity = 0;
         state.squeezing = false;
         state.squeezeTime = 0;
-        state.hoveredChar = null;
-        state.hoveredRestart = false;
+        state.prevHoverKey = '';
       });
 
       ctrl.addEventListener('selectstart', () => {
@@ -1803,14 +2761,252 @@
     }
 
     // =========================================================================
-    // Game State & Character Hide-and-Peek Logic
+    // Overall Experience State: Cena 1 (stages 1..5) -> Minigame ("jogo")
     // =========================================================================
+    let appMode = 'cena1'; // 'cena1' | 'jogo'
+    let cena1Stage = 1; // 1..5
+    let stageTime = 0;
+    let firefliesCaught = 0;
+    let seedSpawnedInStage4 = false;
+    let stage4SecondRumble = false;
+
+    let whiteFadeActive = false;
+    let whiteFadeTime = 0;
+    let whiteFadeSwitched = false;
+
+    // Minigame state
     let score = 0;
     let introDismissed = false;
     let introOpacity = 1.0;
     let victoryActive = false;
     let victoryTime = 0;
 
+    function cancelWhiteFade() {
+      whiteFadeActive = false;
+      whiteFadeTime = 0;
+      whiteFadeSwitched = false;
+      whiteFadeMesh.visible = false;
+      whiteFadeMat.opacity = 0;
+    }
+
+    function placeCena1FriendsForStage(stage, rigZ, stepBob, elapsed) {
+      // Index 0 = Valdirzinho (menino), 1 = Nomo (gnomo), 2 = Saulinho (dino)
+      const fVal = cena1Friends[0];
+      const fNom = cena1Friends[1];
+      const fSau = cena1Friends[2];
+
+      if (stage === 1) {
+        const b0 = Math.abs(Math.sin(elapsed * 2.4 + fVal.phase)) * 0.03;
+        const b1 = Math.abs(Math.sin(elapsed * 3.1 + fNom.phase)) * 0.04;
+        const b2 = Math.abs(Math.sin(elapsed * 2.2 + fSau.phase)) * 0.03;
+        fVal.root.position.set(-1.60, b0, rigZ - 2.75);
+        fNom.root.position.set(-0.55, b1, rigZ - 2.45);
+        fSau.root.position.set( 1.38, b2, rigZ - 2.80);
+        fVal.mesh.rotation.z = 0;
+        fNom.mesh.rotation.z = 0;
+        fSau.mesh.rotation.z = 0;
+      } else if (stage === 2) {
+        const u = Math.min(1, stageTime / WALK_DURATION);
+        const env = Math.sin(u * Math.PI);
+        const damp = Math.pow(env, 0.45);
+        const w0 = stageTime * 6.2;
+        const w1 = stageTime * 7.6;
+        const w2 = stageTime * 5.2;
+
+        // Smoothly fan out to flanking positions as they arrive at the clearing
+        const arriveT = Math.max(0, Math.min(1, (u - 0.80) / 0.20));
+        const arriveEase = arriveT * arriveT * (3 - 2 * arriveT);
+
+        const vx = THREE.MathUtils.lerp(-1.68, -2.55, arriveEase) + Math.sin(w0 * 0.5) * 0.06 * damp;
+        const nx = THREE.MathUtils.lerp(-0.88, -1.62, arriveEase) + Math.sin(w1 * 0.5) * 0.05 * damp;
+        const sx = THREE.MathUtils.lerp( 1.56,  2.42, arriveEase) + Math.sin(w2 * 0.5) * 0.06 * damp;
+
+        const vz = rigZ - THREE.MathUtils.lerp(3.05, 2.70, arriveEase);
+        const nz = rigZ - THREE.MathUtils.lerp(2.65, 2.38, arriveEase);
+        const sz = rigZ - THREE.MathUtils.lerp(3.25, 2.65, arriveEase);
+
+        const vy = Math.abs(Math.sin(w0)) * 0.11 * damp;
+        const ny = Math.abs(Math.sin(w1)) * 0.10 * damp;
+        const sy = Math.abs(Math.sin(w2)) * 0.12 * damp;
+
+        fVal.root.position.set(vx, vy, vz);
+        fNom.root.position.set(nx, ny, nz);
+        fSau.root.position.set(sx, sy, sz);
+
+        fVal.mesh.rotation.z = Math.sin(w0) * 0.055 * damp;
+        fNom.mesh.rotation.z = Math.sin(w1) * 0.065 * damp;
+        fSau.mesh.rotation.z = Math.sin(w2) * 0.048 * damp;
+      } else {
+        const happyAmp = stage >= 4 ? 0.08 : 0.03;
+        const b0 = Math.abs(Math.sin(elapsed * 3.0 + fVal.phase)) * happyAmp;
+        const b1 = Math.abs(Math.sin(elapsed * 3.6 + fNom.phase)) * happyAmp;
+        const b2 = Math.abs(Math.sin(elapsed * 2.6 + fSau.phase)) * happyAmp;
+        fVal.root.position.set(-2.55, b0, rigZ - 2.70);
+        fNom.root.position.set(-1.62, b1, rigZ - 2.38);
+        fSau.root.position.set( 2.42, b2, rigZ - 2.65);
+        fVal.mesh.rotation.z = 0;
+        fNom.mesh.rotation.z = 0;
+        fSau.mesh.rotation.z = 0;
+      }
+
+      for (let i = 0; i < cena1Friends.length; i++) {
+        const f = cena1Friends[i];
+        const hopY = f.root.position.y;
+        f.shadowMesh.position.y = 0.015 - hopY;
+        f.shadowMesh.scale.set(
+          f.planeW * 0.92 * Math.max(0.65, 1.0 - hopY * 0.7),
+          1,
+          f.planeW * 0.92 * Math.max(0.65, 1.0 - hopY * 0.7)
+        );
+        if (f.inviteRing) {
+          f.inviteRing.visible = (stage === 1);
+          f.inviteRing.position.y = 0.022 - hopY;
+        }
+        f.hitCenter.set(
+          f.root.position.x,
+          f.root.position.y + f.charHeight * 0.52,
+          f.root.position.z
+        );
+      }
+    }
+
+    function setupCena1Stage(stageNum) {
+      appMode = 'cena1';
+      cena1Stage = stageNum;
+      stageTime = 0;
+      seedSpawnedInStage4 = false;
+      stage4SecondRumble = false;
+      seedTriggered = false;
+      seedHover = 0;
+
+      cena1Group.visible = true;
+      minigameGroup.visible = false;
+      cena1World.position.set(0, 0, 0);
+      clearProjectiles();
+
+      for (let i = 0; i < characters.length; i++) {
+        setCharacterSegment(characters[i], stageNum >= 4 ? 'celebrate' : 'wave');
+        cena1Friends[i].hoverAmount = 0;
+        cena1Friends[i].hitFlash = 0;
+        cena1Friends[i].mat.uniforms.uTint.value.set(1, 1, 1);
+      }
+
+      if (stageNum === 1) {
+        rig.position.set(0, 0, 0);
+        firefliesGroup.visible = false;
+        fireflyCounterMesh.visible = false;
+        seedGroup.visible = false;
+        setCena1LeavesActive(false);
+        pauseGiganteAtIdle();
+        setSubtitleText('Nomo: Voce veio! Aponte a varinha para mim e aperte o gatilho.');
+      } else if (stageNum === 2) {
+        rig.position.set(0, 0, 0);
+        firefliesGroup.visible = false;
+        fireflyCounterMesh.visible = false;
+        seedGroup.visible = false;
+        setCena1LeavesActive(false);
+        pauseGiganteAtIdle();
+        setSubtitleText('Valdirzinho: O Gigante Semeador dormiu... sem ele nenhum cacau nasce.');
+      } else if (stageNum === 3) {
+        rig.position.set(0, 0, WALK_STOP_Z);
+        firefliesCaught = 0;
+        updateFireflyCounterLabel(0);
+        firefliesGroup.visible = true;
+        fireflyCounterMesh.visible = true;
+        seedGroup.visible = false;
+        setCena1LeavesActive(false);
+        pauseGiganteAtIdle();
+        for (let i = 0; i < fireflies.length; i++) {
+          const ff = fireflies[i];
+          ff.active = true;
+          ff.caught = false;
+          ff.hoverAmount = 0;
+          ff.group.visible = true;
+          ff.pos.set(ff.anchor.x, ff.anchor.y, ff.anchor.z);
+          ff.group.position.copy(ff.pos);
+        }
+        setSubtitleText('Saulinho: Junta a luz dos vagalumes pra acordar ele!');
+      } else if (stageNum === 4) {
+        rig.position.set(0, 0, WALK_STOP_Z);
+        firefliesGroup.visible = false;
+        fireflyCounterMesh.visible = false;
+        seedGroup.visible = false;
+        seedWorldPos.copy(SEED_START_POS);
+        seedGroup.position.copy(seedWorldPos);
+        setCena1LeavesActive(true);
+        startGiganteAwakenVideo();
+        playGiantAwakenChord();
+        pulseAllControllers(0.48, 340);
+        setSubtitleText('Gigante: Pequeno mago... leve a minha semente.');
+      } else if (stageNum === 5) {
+        rig.position.set(0, 0, WALK_STOP_Z);
+        firefliesGroup.visible = false;
+        fireflyCounterMesh.visible = false;
+        setCena1LeavesActive(true);
+        freezeGiganteAtEnd();
+        seedWorldPos.copy(SEED_END_POS);
+        seedGroup.position.copy(seedWorldPos);
+        seedGroup.scale.setScalar(1.0);
+        seedGroup.visible = true;
+        setSubtitleText('Gigante: Pequeno mago... leve a minha semente.');
+      }
+
+      syncBackdropToRig();
+      placeCena1FriendsForStage(stageNum, rig.position.z, 0, performance.now() * 0.001);
+    }
+
+    function hitNomoStage1(inputSource) {
+      if (appMode !== 'cena1' || cena1Stage !== 1) return;
+      const nomo = cena1Friends[1];
+      nomo.hitFlash = 1.0;
+      spawnHitBurst(nomo.hitCenter, nomo.burstColor, false);
+      playSpatialBell(PENTATONIC[2], nomo.hitCenter, 0.26);
+      if (inputSource) triggerHaptics(inputSource, 0.65, 130);
+      setupCena1Stage(2);
+    }
+
+    function hitFireflyStage3(ff, inputSource) {
+      if (appMode !== 'cena1' || cena1Stage !== 3 || !ff.active || ff.caught) return;
+      ff.caught = true;
+      ff.active = false;
+      ff.group.visible = false;
+      firefliesCaught = Math.min(FIREFLY_GOAL, firefliesCaught + 1);
+      updateFireflyCounterLabel(firefliesCaught);
+
+      spawnHitBurst(ff.pos, _goldColor, false);
+      playSpatialBell(PENTATONIC[(firefliesCaught - 1) % PENTATONIC.length], ff.pos, 0.25);
+      if (inputSource) triggerHaptics(inputSource, 0.58, 100);
+
+      if (firefliesCaught >= FIREFLY_GOAL) {
+        setupCena1Stage(4);
+      }
+    }
+
+    function triggerSeedTransition(inputSource) {
+      if (appMode !== 'cena1' || cena1Stage !== 5 || seedTriggered) return;
+      seedTriggered = true;
+      seedGroup.visible = false;
+      subtitleMesh.visible = false;
+      clearProjectiles();
+
+      spawnLightExplosion(seedWorldPos);
+      playSeedFlashChord();
+      if (inputSource) {
+        triggerHaptics(inputSource, 0.85, 220);
+      } else {
+        pulseAllControllers(0.75, 200);
+      }
+
+      whiteFadeActive = true;
+      whiteFadeTime = 0;
+      whiteFadeSwitched = false;
+      whiteFadeMesh.visible = true;
+      whiteFadeMat.opacity = 0.0;
+    }
+
+    // =========================================================================
+    // Minigame State & Character Hide-and-Peek Logic (Intact)
+    // =========================================================================
     function isCharacterHittable(ch) {
       if (!ch.root.visible) return false;
       if (ch.state === 'waving' || ch.state === 'showcase') return true;
@@ -1859,7 +3055,6 @@
       tree.occupant = ch;
       ch.treeIndex = tIdx;
       ch.lastTreeIndex = tIdx;
-      // Pick side, keeping emergence unobstructed outside the sprite trunk
       if (tree.forceSide) {
         ch.side = tree.sideBias;
       } else {
@@ -1869,7 +3064,7 @@
       ch.slideOffset = 0;
       ch.state = 'emerging';
       ch.stateTime = 0;
-      ch.stayDuration = 3.5 + Math.random() * 1.5; // 3.5 to 5.0s waving
+      ch.stayDuration = 3.5 + Math.random() * 1.5;
       positionCharacterAtTree(ch, 0, 0);
       ch.root.visible = true;
       setCharacterSegment(ch, 'wave');
@@ -1879,7 +3074,6 @@
       const tree = hidingTrees[ch.treeIndex];
       if (!tree) return;
       const lat = ch.side * ch.targetOffset * slideFrac;
-      // Stay behind tree plane until clear of trunk, then step slightly forward beside it (no z-fighting)
       const stepU = Math.max(0, Math.min(1, (slideFrac - 0.52) / 0.48));
       const smoothStep = stepU * stepU * (3.0 - 2.0 * stepU);
       const depth = 0.52 * (1.0 - smoothStep) - 0.24 * smoothStep;
@@ -1890,7 +3084,7 @@
       );
       ch.shadowMesh.position.y = 0.015 - hopY;
       const shScale = Math.max(0.55, 1.0 - hopY * 0.7);
-      ch.shadowMesh.scale.setScalar(shScale);
+      ch.shadowMesh.scale.set(ch.planeW * 0.92 * shScale, 1, ch.planeW * 0.92 * shScale);
       ch.hitCenter.set(
         ch.root.position.x,
         ch.root.position.y + ch.charHeight * 0.52,
@@ -1909,13 +3103,12 @@
       score = Math.min(GOAL_SCORE, score + 1);
       updateCounterLabel(score);
 
-      // Update hitCenter to current world pos before burst
       ch.hitCenter.set(
         ch.root.position.x,
         ch.root.position.y + ch.charHeight * 0.55,
         ch.root.position.z
       );
-      spawnHitBurst(ch.hitCenter, ch.burstColor);
+      spawnHitBurst(ch.hitCenter, ch.burstColor, true);
 
       const noteFreq = PENTATONIC[(score - 1) % PENTATONIC.length];
       playSpatialBell(noteFreq, ch.hitCenter, 0.25);
@@ -1953,13 +3146,13 @@
         ch.root.visible = true;
         ch.root.position.set(finaleX[i], 0, finaleZ[i]);
         ch.shadowMesh.position.y = 0.015;
-        ch.shadowMesh.scale.setScalar(1.0);
+        ch.shadowMesh.scale.set(ch.planeW * 0.92, 1, ch.planeW * 0.92);
         ch.hitCenter.set(finaleX[i], ch.charHeight * 0.52, finaleZ[i]);
         setCharacterSegment(ch, 'celebrate');
       }
     }
 
-    function resetGame() {
+    function resetMinigame() {
       score = 0;
       introDismissed = false;
       introOpacity = 1.0;
@@ -1989,12 +3182,47 @@
         ch.root.visible = false;
         ch.mat.uniforms.uTint.value.set(1, 1, 1);
         setCharacterSegment(ch, 'wave');
-        // Stagger initial emergence so 2 to 3 characters are quickly active
         ch.hideDelay = i === 0 ? 0.12 : (i === 1 ? 0.45 : 1.15);
       }
     }
 
+    function enterMinigame() {
+      appMode = 'jogo';
+      rig.position.set(0, 0, 0);
+      syncBackdropToRig();
+      cena1Group.visible = false;
+      minigameGroup.visible = true;
+      subtitleMesh.visible = false;
+      fireflyCounterMesh.visible = false;
+      setCena1LeavesActive(false);
+      resetMinigame();
+    }
+
+    function resetExperience() {
+      cancelWhiteFade();
+      resetMinigame();
+      setupCena1Stage(1);
+    }
+
+    function skipToStage(n) {
+      cancelWhiteFade();
+      if (n === 'jogo') {
+        enterMinigame();
+        return 'jogo';
+      }
+      const num = typeof n === 'string' ? parseInt(n, 10) : n;
+      if (num >= 1 && num <= 5) {
+        resetMinigame();
+        setupCena1Stage(num);
+        return num;
+      }
+      return appMode === 'jogo' ? 'jogo' : cena1Stage;
+    }
+
     function showAllCharacters() {
+      if (appMode !== 'jogo') {
+        skipToStage('jogo');
+      }
       victoryActive = false;
       victoryGroup.visible = false;
       clearProjectiles();
@@ -2015,7 +3243,7 @@
         ch.root.visible = true;
         ch.root.position.set(xPos[i], 0, -3.5);
         ch.shadowMesh.position.y = 0.015;
-        ch.shadowMesh.scale.setScalar(1.0);
+        ch.shadowMesh.scale.set(ch.planeW * 0.92, 1, ch.planeW * 0.92);
         ch.hitCenter.set(xPos[i], ch.charHeight * 0.52, -3.5);
         ch.mat.uniforms.uTint.value.set(1, 1, 1);
         setCharacterSegment(ch, 'wave');
@@ -2023,6 +3251,9 @@
     }
 
     function debugHitOne() {
+      if (appMode !== 'jogo') {
+        skipToStage('jogo');
+      }
       if (victoryActive) return score;
       let target = null;
       for (let i = 0; i < characters.length; i++) {
@@ -2049,37 +3280,118 @@
     }
 
     function triggerWinNow() {
+      if (appMode !== 'jogo') {
+        skipToStage('jogo');
+      }
       score = GOAL_SCORE;
       updateCounterLabel(score);
       triggerFinale();
     }
 
-    // Initialize game state
-    resetGame();
+    // Initialize into Cena 1 Stage 1
+    resetExperience();
 
-    // Expose test API
+    // Expose test & control API
     window.__game = {
       total: GOAL_SCORE,
       score: () => score,
+      stage: () => (appMode === 'jogo' ? 'jogo' : cena1Stage),
+      skipTo: (n) => skipToStage(n),
       hitOne: () => debugHitOne(),
       winNow: () => triggerWinNow(),
-      reset: () => resetGame(),
+      reset: () => resetExperience(),
       showAll: () => showAllCharacters()
     };
 
     // =========================================================================
-    // Generous Aim-Assist Ray Picking (VR Wands + PC Mouse)
+    // Generous Aim-Assist Ray Picking (Cena 1 + Minigame, VR Wands + PC Mouse)
     // =========================================================================
     const _pickToTarget = new THREE.Vector3();
     const _pickClosest = new THREE.Vector3();
-    const _pickResult = { character: null, restart: false, dist: RAY_MAX_DIST, point: new THREE.Vector3() };
+    const _pickResult = {
+      kind: null,
+      character: null,
+      firefly: null,
+      dist: RAY_MAX_DIST,
+      point: new THREE.Vector3()
+    };
 
     function pickAlongRay(origin, dir) {
+      _pickResult.kind = null;
       _pickResult.character = null;
-      _pickResult.restart = false;
+      _pickResult.firefly = null;
       _pickResult.dist = RAY_MAX_DIST;
 
-      // Check 3D "De novo" button when victory screen is visible
+      // CENA 1 targets
+      if (appMode === 'cena1') {
+        if (cena1Stage === 1) {
+          const nomo = cena1Friends[1];
+          _pickToTarget.subVectors(nomo.hitCenter, origin);
+          const t = _pickToTarget.dot(dir);
+          if (t > 0.25 && t < RAY_MAX_DIST) {
+            _pickClosest.copy(origin).addScaledVector(dir, t);
+            const clampedY = Math.max(
+              nomo.root.position.y + 0.12,
+              Math.min(nomo.root.position.y + nomo.charHeight * 0.94, _pickClosest.y)
+            );
+            const perp = Math.hypot(
+              _pickClosest.x - nomo.root.position.x,
+              _pickClosest.y - clampedY,
+              _pickClosest.z - nomo.root.position.z
+            );
+            if (perp <= nomo.hitRadius + AIM_ASSIST_RADIUS) {
+              _pickResult.kind = 'nomo';
+              _pickResult.dist = t;
+              _pickResult.point.set(nomo.root.position.x, clampedY, nomo.root.position.z);
+            }
+          }
+          return _pickResult;
+        }
+
+        if (cena1Stage === 3) {
+          let bestScore = Infinity;
+          for (let i = 0; i < fireflies.length; i++) {
+            const ff = fireflies[i];
+            if (!ff.active || ff.caught) continue;
+            _pickToTarget.subVectors(ff.pos, origin);
+            const t = _pickToTarget.dot(dir);
+            if (t < 0.3 || t > RAY_MAX_DIST) continue;
+            _pickClosest.copy(origin).addScaledVector(dir, t);
+            const perp = _pickClosest.distanceTo(ff.pos);
+            const maxPerp = 0.65;
+            if (perp <= maxPerp) {
+              const rank = (perp / maxPerp) + t * 0.01;
+              if (rank < bestScore) {
+                bestScore = rank;
+                _pickResult.kind = 'firefly';
+                _pickResult.firefly = ff;
+                _pickResult.dist = t;
+                _pickResult.point.copy(ff.pos);
+              }
+            }
+          }
+          return _pickResult;
+        }
+
+        if (cena1Stage === 5 && seedGroup.visible && !seedTriggered) {
+          _pickToTarget.subVectors(seedWorldPos, origin);
+          const t = _pickToTarget.dot(dir);
+          if (t > 0.15 && t < RAY_MAX_DIST) {
+            _pickClosest.copy(origin).addScaledVector(dir, t);
+            const perp = _pickClosest.distanceTo(seedWorldPos);
+            if (perp <= 0.48) {
+              _pickResult.kind = 'seed';
+              _pickResult.dist = t;
+              _pickResult.point.copy(seedWorldPos);
+            }
+          }
+          return _pickResult;
+        }
+
+        return _pickResult;
+      }
+
+      // MINIGAME targets ("jogo")
       if (victoryActive && victoryGroup.visible) {
         if (Math.abs(dir.z) > 0.001) {
           const tBtn = (restartBtnCenter.z - origin.z) / dir.z;
@@ -2087,7 +3399,7 @@
             const hx = origin.x + dir.x * tBtn;
             const hy = origin.y + dir.y * tBtn;
             if (Math.abs(hx - restartBtnCenter.x) < 0.65 && Math.abs(hy - restartBtnCenter.y) < 0.34) {
-              _pickResult.restart = true;
+              _pickResult.kind = 'restart';
               _pickResult.dist = tBtn;
               _pickResult.point.set(hx, hy, restartBtnCenter.z);
               return _pickResult;
@@ -2098,7 +3410,6 @@
 
       if (victoryActive) return _pickResult;
 
-      // Check hittable characters with generous aim-assist tolerance
       let bestScore = Infinity;
       for (let i = 0; i < characters.length; i++) {
         const ch = characters[i];
@@ -2109,7 +3420,6 @@
         if (t < 0.3 || t > RAY_MAX_DIST) continue;
 
         _pickClosest.copy(origin).addScaledVector(dir, t);
-        // Check vertical capsule-like distance to character body
         const clampedY = Math.max(
           ch.root.position.y + 0.15,
           Math.min(ch.root.position.y + ch.charHeight * 0.92, _pickClosest.y)
@@ -2124,6 +3434,7 @@
           const rank = (perp / maxPerp) + t * 0.012;
           if (rank < bestScore) {
             bestScore = rank;
+            _pickResult.kind = 'minigameChar';
             _pickResult.character = ch;
             _pickResult.dist = t;
             _pickResult.point.set(ch.root.position.x, clampedY, ch.root.position.z);
@@ -2149,6 +3460,7 @@
     const pointerNDC = new THREE.Vector2(0, 0);
     const desktopRaycaster = new THREE.Raycaster();
     const _pcOrigin = new THREE.Vector3();
+    const _pcQuat = new THREE.Quaternion();
     const _pcRight = new THREE.Vector3();
     const _pcUp = new THREE.Vector3();
     const _pcFwd = new THREE.Vector3();
@@ -2219,20 +3531,21 @@
     window.addEventListener('pointerup', () => {
       if (renderer.xr.isPresenting) return;
       if (isDragging && !dragMoved) {
+        rig.updateMatrixWorld(true);
         desktopRaycaster.setFromCamera(pointerNDC, camera);
         const hit = pickAlongRay(desktopRaycaster.ray.origin, desktopRaycaster.ray.direction);
 
-        // Launch magic from a natural lower-right wand offset in PC view
-        _pcFwd.set(0, 0, -1).applyQuaternion(camera.quaternion);
-        _pcRight.set(1, 0, 0).applyQuaternion(camera.quaternion);
-        _pcUp.set(0, 1, 0).applyQuaternion(camera.quaternion);
-        _pcOrigin.copy(camera.position)
+        camera.getWorldPosition(_pcOrigin);
+        camera.getWorldQuaternion(_pcQuat);
+        _pcFwd.set(0, 0, -1).applyQuaternion(_pcQuat);
+        _pcRight.set(1, 0, 0).applyQuaternion(_pcQuat);
+        _pcUp.set(0, 1, 0).applyQuaternion(_pcQuat);
+        _pcOrigin
           .addScaledVector(_pcFwd, 0.45)
           .addScaledVector(_pcRight, 0.18)
           .addScaledVector(_pcUp, -0.16);
 
-        // Aim toward hit point or distant ray point
-        const aimDist = hit.character || hit.restart ? hit.dist : 10.0;
+        const aimDist = hit.kind ? hit.dist : 10.0;
         _castDir.copy(desktopRaycaster.ray.origin)
           .addScaledVector(desktopRaycaster.ray.direction, aimDist)
           .sub(_pcOrigin)
@@ -2261,6 +3574,7 @@
     const _toTarget = new THREE.Vector3();
     const _goldColor = new THREE.Color(0xffe066);
     const hoveredChars = new Uint8Array(CHARACTER_SPECS.length);
+    const hoveredFireflies = new Uint8Array(FIREFLY_GOAL);
 
     let prevTime = performance.now();
 
@@ -2271,13 +3585,119 @@
 
       updateAudioListener();
 
+      // Update shared character videos and Gigante video
+      for (let i = 0; i < characters.length; i++) {
+        updateCharacterVideo(characters[i]);
+      }
+      if (appMode === 'cena1') {
+        updateGiganteVideo();
+      }
+
+      // 1. Update White Transition Fade (Stage 5 -> Minigame)
+      if (whiteFadeActive) {
+        whiteFadeTime += dt;
+        const halfPoint = WHITE_FADE_DURATION * 0.55;
+        if (whiteFadeTime < halfPoint) {
+          const u = whiteFadeTime / halfPoint;
+          whiteFadeMat.opacity = u * u;
+        } else {
+          if (!whiteFadeSwitched) {
+            whiteFadeSwitched = true;
+            enterMinigame();
+          }
+          const u = Math.min(1, (whiteFadeTime - halfPoint) / (WHITE_FADE_DURATION - halfPoint));
+          whiteFadeMat.opacity = (1.0 - u) * (1.0 - u);
+          if (whiteFadeTime >= WHITE_FADE_DURATION) {
+            cancelWhiteFade();
+          }
+        }
+      }
+
+      // 2. Update Cena 1 Stage Progression & Rig Rail Motion
+      if (appMode === 'cena1') {
+        stageTime += dt;
+
+        if (cena1Stage === 2) {
+          const u = Math.min(1, stageTime / WALK_DURATION);
+          // Smooth cosine ease-in-out (~1.31 m/s average, gentle start and stop, zero camera rotation)
+          const ease = 0.5 - 0.5 * Math.cos(u * Math.PI);
+          rig.position.set(0, 0, THREE.MathUtils.lerp(0, WALK_STOP_Z, ease));
+          if (u >= 1) {
+            setupCena1Stage(3);
+          }
+        } else if (cena1Stage === 4) {
+          // Gentle ground tremor on awakening (comfortable low amplitude, decays over 2.4s)
+          if (stageTime < 2.4) {
+            const decay = 1.0 - stageTime / 2.4;
+            const env = decay * decay;
+            cena1World.position.x = Math.sin(stageTime * 29.0) * 0.022 * env;
+            cena1World.position.y = Math.sin(stageTime * 37.0) * 0.016 * env;
+            rig.position.y = Math.sin(stageTime * 24.0) * 0.008 * env;
+          } else {
+            cena1World.position.set(0, 0, 0);
+            rig.position.y = 0;
+          }
+
+          if (!stage4SecondRumble && stageTime >= 0.85) {
+            stage4SecondRumble = true;
+            pulseAllControllers(0.32, 260);
+          }
+
+          // Spawn glowing 3D golden cocoa seed from Gigante's extended hand and float slowly to 0.8m from player
+          const seedBirthTime = 4.2;
+          const seedFloatDur = 3.8;
+          if (stageTime >= seedBirthTime) {
+            if (!seedSpawnedInStage4) {
+              seedSpawnedInStage4 = true;
+              seedGroup.visible = true;
+              spawnHitBurst(SEED_START_POS, _goldColor, false);
+              playSpatialBell(1046.50, SEED_START_POS, 0.22);
+            }
+            const su = Math.min(1, (stageTime - seedBirthTime) / seedFloatDur);
+            const sease = su * su * (3.0 - 2.0 * su);
+            seedWorldPos.lerpVectors(SEED_START_POS, SEED_END_POS, sease);
+            seedWorldPos.y += Math.sin(su * Math.PI) * 0.45;
+            seedGroup.position.copy(seedWorldPos);
+            const birthScale = Math.min(1.0, (stageTime - seedBirthTime) / 0.55);
+            seedGroup.scale.setScalar(birthScale);
+
+            if (su >= 1.0) {
+              cena1World.position.set(0, 0, 0);
+              rig.position.y = 0;
+              cena1Stage = 5;
+              stageTime = 0;
+              freezeGiganteAtEnd();
+            }
+          }
+        } else if (cena1Stage === 5 && seedGroup.visible && !seedTriggered) {
+          seedWorldPos.set(
+            SEED_END_POS.x,
+            SEED_END_POS.y + Math.sin(elapsed * 2.4) * 0.045,
+            SEED_END_POS.z
+          );
+          seedGroup.position.copy(seedWorldPos);
+          seedGroup.scale.setScalar(1.0 + seedHover * 0.14 + Math.sin(elapsed * 4.0) * 0.03);
+        }
+
+        syncBackdropToRig();
+        placeCena1FriendsForStage(cena1Stage, rig.position.z, 0, elapsed);
+      }
+
+      rig.updateMatrixWorld(true);
       const activeCam = renderer.xr.isPresenting ? renderer.xr.getCamera() : camera;
       activeCam.getWorldPosition(_camWorldPos);
 
-      hoveredChars.fill(0);
-      let anyRestartHovered = false;
+      if (whiteFadeActive) {
+        whiteFadeMesh.position.copy(_camWorldPos);
+      }
 
-      // 1. Update VR Wands, Ray Picking, Dust Trail & Grip 2s Reset
+      hoveredChars.fill(0);
+      hoveredFireflies.fill(0);
+      let anyRestartHovered = false;
+      let nomoHovered = false;
+      let seedHoveredNow = false;
+
+      // 3. Update VR Wands, Ray Picking, Wand Touch (Stage 5), Dust Trail & Grip 2s Reset
       if (renderer.xr.isPresenting) {
         for (let i = 0; i < controllers.length; i++) {
           const st = controllers[i];
@@ -2298,7 +3718,14 @@
           st.lastTipPos.copy(_tipWorld);
           st.hasLastTip = true;
 
-          // Operator grip-hold 2s reset
+          // Direct wand touch on golden seed in Stage 5
+          if (appMode === 'cena1' && cena1Stage === 5 && seedGroup.visible && !seedTriggered) {
+            if (_tipWorld.distanceTo(seedWorldPos) < 0.28) {
+              triggerSeedTransition(st.inputSource);
+            }
+          }
+
+          // Operator grip-hold 2s reset -> returns to Cena 1 Stage 1
           if (st.squeezing && !st.squeezeTriggered) {
             st.squeezeTime += dt;
             const pulse = 0.22 + Math.sin(st.squeezeTime * 14) * 0.06;
@@ -2306,7 +3733,7 @@
             if (st.squeezeTime >= GRIP_RESET_SECONDS) {
               st.squeezeTriggered = true;
               triggerHaptics(st.inputSource, 0.85, 220);
-              resetGame();
+              resetExperience();
             }
           } else {
             st.starGlow.scale.setScalar(0.22 + Math.sin(elapsed * 4 + i) * 0.025);
@@ -2317,29 +3744,37 @@
           _rayDir.set(0, 0, -1).applyQuaternion(_ctrlQuat).normalize();
 
           const hit = pickAlongRay(_rayOrigin, _rayDir);
-          st.hoveredChar = hit.character;
-          st.hoveredRestart = hit.restart;
+          let hoverKey = '';
 
-          if (hit.restart) {
+          if (hit.kind === 'restart') {
             anyRestartHovered = true;
-            st.beam.scale.z = Math.max(0.1, hit.dist - 0.26);
-            st.beamMat.opacity = 0.56;
-            st.beamMat.color.setHex(0xffe066);
-            st.tipDot.position.copy(hit.point);
-            st.tipDot.material.opacity = 0.95;
-          } else if (hit.character) {
+            hoverKey = 'restart';
+          } else if (hit.kind === 'minigameChar' && hit.character) {
             hoveredChars[hit.character.index] = 1;
+            hoverKey = 'mc_' + hit.character.index;
+          } else if (hit.kind === 'nomo') {
+            nomoHovered = true;
+            hoverKey = 'nomo';
+          } else if (hit.kind === 'firefly' && hit.firefly) {
+            hoveredFireflies[hit.firefly.index] = 1;
+            hoverKey = 'ff_' + hit.firefly.index;
+          } else if (hit.kind === 'seed') {
+            seedHoveredNow = true;
+            hoverKey = 'seed';
+          }
+
+          if (hit.kind) {
             st.beam.scale.z = Math.max(0.1, hit.dist - 0.26);
-            st.beamMat.opacity = 0.52;
+            st.beamMat.opacity = 0.54;
             st.beamMat.color.setHex(0xfff08a);
             st.tipDot.position.copy(hit.point);
-            st.tipDot.material.opacity = 0.85;
-            if (st.prevHoveredId !== hit.character.index) {
-              st.prevHoveredId = hit.character.index;
+            st.tipDot.material.opacity = 0.88;
+            if (st.prevHoverKey !== hoverKey) {
+              st.prevHoverKey = hoverKey;
               triggerHaptics(st.inputSource, 0.14, 28);
             }
           } else {
-            st.prevHoveredId = -1;
+            st.prevHoverKey = '';
             st.beam.scale.z = RAY_MAX_DIST - 0.26;
             st.beamMat.opacity = 0.26;
             st.beamMat.color.setHex(0xfff3b0);
@@ -2349,144 +3784,324 @@
       } else {
         desktopRaycaster.setFromCamera(pointerNDC, camera);
         const hit = pickAlongRay(desktopRaycaster.ray.origin, desktopRaycaster.ray.direction);
-        if (hit.restart) {
+        if (hit.kind === 'restart') {
           anyRestartHovered = true;
           renderer.domElement.style.cursor = 'pointer';
-        } else if (hit.character) {
+        } else if (hit.kind === 'minigameChar' && hit.character) {
           hoveredChars[hit.character.index] = 1;
+          renderer.domElement.style.cursor = 'pointer';
+        } else if (hit.kind === 'nomo') {
+          nomoHovered = true;
+          renderer.domElement.style.cursor = 'pointer';
+        } else if (hit.kind === 'firefly' && hit.firefly) {
+          hoveredFireflies[hit.firefly.index] = 1;
+          renderer.domElement.style.cursor = 'pointer';
+        } else if (hit.kind === 'seed') {
+          seedHoveredNow = true;
           renderer.domElement.style.cursor = 'pointer';
         } else {
           renderer.domElement.style.cursor = isDragging ? 'grabbing' : 'grab';
         }
       }
 
-      // 2. Gentle Forest Wind Animation (Base-Pivoted Sprite Sway; Portico Static)
-      for (let i = 0; i < hidingTrees.length; i++) {
-        const ht = hidingTrees[i];
-        ht.swayGroup.rotation.z = Math.sin(elapsed * ht.swaySpeed + ht.phase) * ht.swayAmp;
-      }
+      // 4. Animate Active Scene (Cena 1 OR Minigame)
+      if (appMode === 'cena1') {
+        for (let i = 0; i < cena1Trees.length; i++) {
+          const t = cena1Trees[i];
+          t.swayGroup.rotation.z = Math.sin(elapsed * t.speed + t.phase) * t.amp;
+        }
+        for (let i = 0; i < cena1SwaySprites.length; i++) {
+          const sp = cena1SwaySprites[i];
+          sp.group.rotation.z = Math.sin(elapsed * sp.speed + sp.phase) * sp.ampZ;
+          sp.group.rotation.x = Math.cos(elapsed * sp.speed * 0.78 + sp.phase) * sp.ampX;
+        }
 
-      for (let i = 0; i < swaySprites.length; i++) {
-        const sp = swaySprites[i];
-        sp.group.rotation.z = Math.sin(elapsed * sp.speed + sp.phase) * sp.ampZ;
-        sp.group.rotation.x = Math.cos(elapsed * sp.speed * 0.78 + sp.phase) * sp.ampX;
-      }
-
-      // 3. Flying Butterflies
-      for (let i = 0; i < BUTTERFLY_COUNT; i++) {
-        const b = butterflies[i];
-        const t = elapsed * b.speed + b.phase;
-        const x = b.cx + Math.sin(t) * b.rx;
-        const y = b.cy + Math.sin(t * 2.1) * b.ry;
-        const z = b.cz + Math.cos(t * 0.85) * b.rz;
-        const dx = Math.cos(t) * b.rx * b.speed;
-        const dz = -Math.sin(t * 0.85) * b.rz * b.speed * 0.85;
-        const yaw = Math.atan2(dx, dz);
-        const flap = Math.sin(elapsed * b.flapSpeed + b.phase) * 0.95;
-
-        _dummy.position.set(x, y, z);
-        _dummy.scale.setScalar(b.scale);
-        _dummy.rotation.set(0.15, yaw, flap);
-        _dummy.updateMatrix();
-        bfLeftInst.setMatrixAt(i, _dummy.matrix);
-
-        _dummy.rotation.set(0.15, yaw, -flap);
-        _dummy.updateMatrix();
-        bfRightInst.setMatrixAt(i, _dummy.matrix);
-      }
-      bfLeftInst.instanceMatrix.needsUpdate = true;
-      bfRightInst.instanceMatrix.needsUpdate = true;
-
-      // 4. Update 3 Characters (State Machine, Video Segments & Cylindrical Billboarding)
-      for (let i = 0; i < characters.length; i++) {
-        const ch = characters[i];
-        updateCharacterVideo(ch);
-        ch.stateTime += dt;
-
-        if (ch.state === 'hidden') {
-          ch.root.visible = false;
-          if (!victoryActive && ch.stateTime >= ch.hideDelay) {
-            startCharacterEmerge(ch);
+        // Cena 1 Friends billboarding & hover shimmer
+        for (let i = 0; i < cena1Friends.length; i++) {
+          const f = cena1Friends[i];
+          f.root.rotation.y = Math.atan2(
+            _camWorldPos.x - f.root.position.x,
+            _camWorldPos.z - f.root.position.z
+          );
+          const targetH = (i === 1 && nomoHovered) ? 1.0 : 0.0;
+          f.hoverAmount += (targetH - f.hoverAmount) * Math.min(1, dt * 12);
+          f.hitFlash = Math.max(0, f.hitFlash - dt * 2.2);
+          const boost = 1.0 + f.hoverAmount * 0.14 + f.hitFlash * 0.25;
+          f.mat.uniforms.uTint.value.set(boost, boost, boost * (1.0 - f.hitFlash * 0.06));
+          if (f.inviteRing && f.inviteRing.visible) {
+            const pulse = 1.0 + Math.sin(elapsed * 4.2) * 0.09 + f.hoverAmount * 0.15;
+            f.inviteRing.scale.set(pulse, pulse, 1);
+            f.inviteRing.material.opacity = 0.65 + 0.28 * Math.sin(elapsed * 4.2);
           }
-        } else if (ch.state === 'emerging') {
-          const dur = 0.52;
-          const u = Math.min(1, ch.stateTime / dur);
-          const ease = 1 - Math.pow(1 - u, 3);
-          const hop = Math.sin(u * Math.PI) * 0.24;
-          positionCharacterAtTree(ch, ease, hop);
-          if (u >= 1) {
-            ch.state = 'waving';
-            ch.stateTime = 0;
+        }
+
+        // Stage 3 Golden Fireflies orbiting & shimmering
+        if (firefliesGroup.visible) {
+          for (let i = 0; i < fireflies.length; i++) {
+            const ff = fireflies[i];
+            if (!ff.active || ff.caught) continue;
+            const a = ff.anchor;
+            const t = elapsed * a.sp + ff.phase;
+            ff.pos.set(
+              a.x + Math.sin(t) * a.rx,
+              a.y + Math.sin(t * 1.7) * a.ry,
+              a.z + Math.cos(t * 0.9) * a.rz
+            );
+            ff.group.position.copy(ff.pos);
+            ff.core.rotation.x += dt * 3.5;
+            ff.core.rotation.y += dt * 4.8;
+
+            const th = hoveredFireflies[i] ? 1.0 : 0.0;
+            ff.hoverAmount += (th - ff.hoverAmount) * Math.min(1, dt * 12);
+            const pulse = 0.88 + 0.16 * Math.sin(elapsed * 5.2 + ff.phase) + ff.hoverAmount * 0.35;
+            ff.halo.scale.setScalar(0.56 * pulse);
+            ff.softGlow.scale.setScalar(0.88 * pulse);
           }
-        } else if (ch.state === 'waving') {
-          const idleBob = Math.abs(Math.sin(elapsed * 2.8 + ch.phase)) * 0.04;
-          positionCharacterAtTree(ch, 1.0, idleBob);
-          if (ch.stateTime >= ch.stayDuration) {
-            ch.state = 'retreating';
-            ch.stateTime = 0;
+        }
+
+        // Stage 4-5 Golden Cocoa Seed rotation & shimmer
+        if (seedGroup.visible) {
+          seedMesh.rotation.y += dt * 1.4;
+          seedMesh.rotation.z = Math.sin(elapsed * 1.8) * 0.18;
+          seedHover += ((seedHoveredNow ? 1.0 : 0.0) - seedHover) * Math.min(1, dt * 12);
+          const sPulse = 1.0 + Math.sin(elapsed * 4.6) * 0.12 + seedHover * 0.28;
+          seedInnerGlow.scale.setScalar(0.62 * sPulse);
+          seedStarHalo.scale.setScalar(0.54 * sPulse);
+          if (Math.random() < dt * 16) {
+            spawnWandDust(
+              seedWorldPos.x + (Math.random() - 0.5) * 0.16,
+              seedWorldPos.y + (Math.random() - 0.5) * 0.22,
+              seedWorldPos.z + (Math.random() - 0.5) * 0.16
+            );
           }
-        } else if (ch.state === 'retreating') {
-          const dur = 0.48;
-          const u = Math.min(1, ch.stateTime / dur);
-          const ease = 1 - (u * u);
-          const hop = Math.sin(u * Math.PI) * 0.20;
-          positionCharacterAtTree(ch, ease, hop);
-          if (u >= 1) {
-            releaseCharacterTree(ch);
+        }
+
+        // Stage 4-5 Falling forest leaves
+        if (cena1LeavesActive) {
+          for (let i = 0; i < CENA1_LEAF_COUNT; i++) {
+            const ph = lfPhase[i];
+            lfX[i] += (lfVX[i] + Math.sin(elapsed * 1.5 + ph) * 0.40) * dt;
+            lfY[i] += lfVY[i] * dt;
+            lfZ[i] += (lfVZ[i] + Math.cos(elapsed * 1.2 + ph) * 0.32) * dt;
+            lfRX[i] += dt * 2.0;
+            lfRY[i] += dt * 2.5;
+            lfRZ[i] += dt * 1.6;
+            if (lfY[i] < 0.04) {
+              lfX[i] = (Math.random() - 0.5) * 11.0;
+              lfY[i] = 6.5 + Math.random() * 4.5;
+              lfZ[i] = WALK_STOP_Z - 0.5 - Math.random() * 9.0;
+            }
+            _dummy.position.set(lfX[i], lfY[i], lfZ[i]);
+            _dummy.rotation.set(lfRX[i], lfRY[i], lfRZ[i]);
+            _dummy.scale.setScalar(lfScale[i]);
+            _dummy.updateMatrix();
+            cena1LeavesInst.setMatrixAt(i, _dummy.matrix);
+          }
+          cena1LeavesInst.instanceMatrix.needsUpdate = true;
+        }
+      } else {
+        // MINIGAME updates (100% intact)
+        for (let i = 0; i < hidingTrees.length; i++) {
+          const ht = hidingTrees[i];
+          ht.swayGroup.rotation.z = Math.sin(elapsed * ht.swaySpeed + ht.phase) * ht.swayAmp;
+        }
+
+        for (let i = 0; i < minigameSwaySprites.length; i++) {
+          const sp = minigameSwaySprites[i];
+          sp.group.rotation.z = Math.sin(elapsed * sp.speed + sp.phase) * sp.ampZ;
+          sp.group.rotation.x = Math.cos(elapsed * sp.speed * 0.78 + sp.phase) * sp.ampX;
+        }
+
+        for (let i = 0; i < BUTTERFLY_COUNT; i++) {
+          const b = butterflies[i];
+          const t = elapsed * b.speed + b.phase;
+          const x = b.cx + Math.sin(t) * b.rx;
+          const y = b.cy + Math.sin(t * 2.1) * b.ry;
+          const z = b.cz + Math.cos(t * 0.85) * b.rz;
+          const dx = Math.cos(t) * b.rx * b.speed;
+          const dz = -Math.sin(t * 0.85) * b.rz * b.speed * 0.85;
+          const yaw = Math.atan2(dx, dz);
+          const flap = Math.sin(elapsed * b.flapSpeed + b.phase) * 0.95;
+
+          _dummy.position.set(x, y, z);
+          _dummy.scale.setScalar(b.scale);
+          _dummy.rotation.set(0.15, yaw, flap);
+          _dummy.updateMatrix();
+          bfLeftInst.setMatrixAt(i, _dummy.matrix);
+
+          _dummy.rotation.set(0.15, yaw, -flap);
+          _dummy.updateMatrix();
+          bfRightInst.setMatrixAt(i, _dummy.matrix);
+        }
+        bfLeftInst.instanceMatrix.needsUpdate = true;
+        bfRightInst.instanceMatrix.needsUpdate = true;
+
+        for (let i = 0; i < characters.length; i++) {
+          const ch = characters[i];
+          ch.stateTime += dt;
+
+          if (ch.state === 'hidden') {
             ch.root.visible = false;
-            ch.state = 'hidden';
-            ch.stateTime = 0;
-            // Keep 2 to 3 characters active at the same time
-            const activeNow = countActiveCharacters();
-            ch.hideDelay = activeNow < 2
-              ? 0.30 + Math.random() * 0.40
-              : 0.75 + Math.random() * 1.05;
-          }
-        } else if (ch.state === 'celebrating') {
-          const hop = Math.abs(Math.sin(ch.stateTime * 6.8)) * 0.26;
-          if (ch.treeIndex >= 0) {
-            positionCharacterAtTree(ch, 1.0, hop);
-          } else {
-            ch.root.position.y = hop;
-            ch.shadowMesh.position.y = 0.015 - hop;
-          }
-          if (ch.stateTime >= 3.5) {
-            setCharacterSegment(ch, 'wave');
-            if (ch.treeIndex >= 0) {
+            if (!victoryActive && ch.stateTime >= ch.hideDelay) {
+              startCharacterEmerge(ch);
+            }
+          } else if (ch.state === 'emerging') {
+            const dur = 0.52;
+            const u = Math.min(1, ch.stateTime / dur);
+            const ease = 1 - Math.pow(1 - u, 3);
+            const hop = Math.sin(u * Math.PI) * 0.24;
+            positionCharacterAtTree(ch, ease, hop);
+            if (u >= 1) {
+              ch.state = 'waving';
+              ch.stateTime = 0;
+            }
+          } else if (ch.state === 'waving') {
+            const idleBob = Math.abs(Math.sin(elapsed * 2.8 + ch.phase)) * 0.04;
+            positionCharacterAtTree(ch, 1.0, idleBob);
+            if (ch.stateTime >= ch.stayDuration) {
               ch.state = 'retreating';
               ch.stateTime = 0;
-            } else {
-              ch.state = 'showcase';
-              ch.stateTime = 0;
-              ch.root.position.y = 0;
             }
+          } else if (ch.state === 'retreating') {
+            const dur = 0.48;
+            const u = Math.min(1, ch.stateTime / dur);
+            const ease = 1 - (u * u);
+            const hop = Math.sin(u * Math.PI) * 0.20;
+            positionCharacterAtTree(ch, ease, hop);
+            if (u >= 1) {
+              releaseCharacterTree(ch);
+              ch.root.visible = false;
+              ch.state = 'hidden';
+              ch.stateTime = 0;
+              const activeNow = countActiveCharacters();
+              ch.hideDelay = activeNow < 2
+                ? 0.30 + Math.random() * 0.40
+                : 0.75 + Math.random() * 1.05;
+            }
+          } else if (ch.state === 'celebrating') {
+            const hop = Math.abs(Math.sin(ch.stateTime * 6.8)) * 0.26;
+            if (ch.treeIndex >= 0) {
+              positionCharacterAtTree(ch, 1.0, hop);
+            } else {
+              ch.root.position.y = hop;
+              ch.shadowMesh.position.y = 0.015 - hop;
+            }
+            if (ch.stateTime >= 3.5) {
+              setCharacterSegment(ch, 'wave');
+              if (ch.treeIndex >= 0) {
+                ch.state = 'retreating';
+                ch.stateTime = 0;
+              } else {
+                ch.state = 'showcase';
+                ch.stateTime = 0;
+                ch.root.position.y = 0;
+              }
+            }
+          } else if (ch.state === 'finale') {
+            const hop = Math.abs(Math.sin(elapsed * 5.2 + ch.phase)) * 0.18;
+            ch.root.position.y = hop;
+            ch.shadowMesh.position.y = 0.015 - hop;
+            const shScale = Math.max(0.65, 1.0 - hop * 0.7);
+            ch.shadowMesh.scale.set(ch.planeW * 0.92 * shScale, 1, ch.planeW * 0.92 * shScale);
+          } else if (ch.state === 'showcase') {
+            ch.root.position.y = 0;
+            ch.shadowMesh.position.y = 0.015;
+            ch.shadowMesh.scale.set(ch.planeW * 0.92, 1, ch.planeW * 0.92);
           }
-        } else if (ch.state === 'finale') {
-          const hop = Math.abs(Math.sin(elapsed * 5.2 + ch.phase)) * 0.18;
-          ch.root.position.y = hop;
-          ch.shadowMesh.position.y = 0.015 - hop;
-          ch.shadowMesh.scale.setScalar(Math.max(0.65, 1.0 - hop * 0.7));
-        } else if (ch.state === 'showcase') {
-          ch.root.position.y = 0;
-          ch.shadowMesh.position.y = 0.015;
-          ch.shadowMesh.scale.setScalar(1.0);
+
+          if (ch.root.visible) {
+            ch.root.rotation.y = Math.atan2(
+              _camWorldPos.x - ch.root.position.x,
+              _camWorldPos.z - ch.root.position.z
+            );
+            const targetH = hoveredChars[i] ? 1.0 : 0.0;
+            ch.hoverAmount += (targetH - ch.hoverAmount) * Math.min(1, dt * 12);
+            ch.hitFlash = Math.max(0, ch.hitFlash - dt * 2.2);
+            const boost = 1.0 + ch.hoverAmount * 0.10 + ch.hitFlash * 0.22;
+            ch.mat.uniforms.uTint.value.set(boost, boost, boost * (1.0 - ch.hitFlash * 0.08));
+          }
         }
 
-        // Hover & hit shimmer tint + Y-axis billboarding toward player
-        if (ch.root.visible) {
-          ch.root.rotation.y = Math.atan2(
-            _camWorldPos.x - ch.root.position.x,
-            _camWorldPos.z - ch.root.position.z
+        if (introDismissed && introMesh.visible) {
+          introOpacity -= dt * 1.6;
+          if (introOpacity <= 0) {
+            introOpacity = 0;
+            introMesh.visible = false;
+          }
+          introMesh.material.opacity = introOpacity;
+        } else if (introMesh.visible) {
+          introMesh.position.y = 1.56 + Math.sin(elapsed * 1.9) * 0.03;
+        }
+
+        if (victoryActive) {
+          victoryTime += dt;
+          victoryBanner.position.y = 2.38 + Math.sin(elapsed * 1.7) * 0.035;
+          const targetBtnHover = anyRestartHovered ? 1.0 : 0.0;
+          restartBtnHover += (targetBtnHover - restartBtnHover) * Math.min(1, dt * 12);
+          restartBtn.scale.setScalar(1.0 + restartBtnHover * 0.10);
+          restartBtnMat.color.setRGB(
+            1.0,
+            1.0 - restartBtnHover * 0.04,
+            1.0 - restartBtnHover * 0.14
           );
-          const targetH = hoveredChars[i] ? 1.0 : 0.0;
-          ch.hoverAmount += (targetH - ch.hoverAmount) * Math.min(1, dt * 12);
-          ch.hitFlash = Math.max(0, ch.hitFlash - dt * 2.2);
-          const boost = 1.0 + ch.hoverAmount * 0.10 + ch.hitFlash * 0.22;
-          ch.mat.uniforms.uTint.value.set(boost, boost, boost * (1.0 - ch.hitFlash * 0.08));
+        }
+
+        // Update Minigame 3D Petals
+        let petalsDirty = false;
+        for (let i = 0; i < PETAL_TOTAL; i++) {
+          if (!ptActive[i]) continue;
+          petalsDirty = true;
+          const ph = ptPhase[i];
+          if (i < PETAL_RAIN_COUNT) {
+            ptX[i] += (ptVX[i] + Math.sin(elapsed * 1.4 + ph) * 0.35) * dt;
+            ptY[i] += ptVY[i] * dt;
+            ptZ[i] += (ptVZ[i] + Math.cos(elapsed * 1.15 + ph) * 0.30) * dt;
+            ptRX[i] += dt * 1.9;
+            ptRY[i] += dt * 2.4;
+            ptRZ[i] += dt * 1.5;
+            if (ptY[i] < 0.04) {
+              const a = (Math.random() - 0.5) * Math.PI * 1.4;
+              const dist = 1.0 + Math.random() * 7.5;
+              ptX[i] = Math.sin(a) * dist;
+              ptY[i] = 5.8 + Math.random() * 2.8;
+              ptZ[i] = -Math.cos(a) * dist;
+            }
+            _dummy.position.set(ptX[i], ptY[i], ptZ[i]);
+            _dummy.rotation.set(ptRX[i], ptRY[i], ptRZ[i]);
+            _dummy.scale.setScalar(ptScale[i]);
+            _dummy.updateMatrix();
+            petalInst.setMatrixAt(i, _dummy.matrix);
+          } else {
+            ptLife[i] += dt;
+            if (ptLife[i] >= ptMaxLife[i] || ptY[i] < 0.02) {
+              ptActive[i] = 0;
+              _dummy.position.set(0, -999, 0);
+              _dummy.scale.setScalar(0.0001);
+              _dummy.updateMatrix();
+              petalInst.setMatrixAt(i, _dummy.matrix);
+            } else {
+              const frac = ptLife[i] / ptMaxLife[i];
+              ptVY[i] -= 1.65 * dt;
+              ptX[i] += (ptVX[i] + Math.sin(elapsed * 3.0 + ph) * 0.25) * dt;
+              ptY[i] += ptVY[i] * dt;
+              ptZ[i] += (ptVZ[i] + Math.cos(elapsed * 2.6 + ph) * 0.25) * dt;
+              ptRX[i] += dt * 3.4;
+              ptRY[i] += dt * 4.2;
+              ptRZ[i] += dt * 2.8;
+              _dummy.position.set(ptX[i], ptY[i], ptZ[i]);
+              _dummy.rotation.set(ptRX[i], ptRY[i], ptRZ[i]);
+              _dummy.scale.setScalar(ptScale[i] * (1.0 - frac * 0.55));
+              _dummy.updateMatrix();
+              petalInst.setMatrixAt(i, _dummy.matrix);
+            }
+          }
+        }
+        if (petalsDirty) {
+          petalInst.instanceMatrix.needsUpdate = true;
         }
       }
 
-      // 5. Update Magic Projectiles (Homing Aim Assist & Hit Detection)
+      // 5. Update Magic Projectiles (Homing Aim Assist & Hit Detection for Both Scenes)
       for (let i = 0; i < projectiles.length; i++) {
         const p = projectiles[i];
         if (!p.active) continue;
@@ -2499,13 +4114,25 @@
           continue;
         }
 
-        // Gentle aim-assist steering toward locked target
-        if (p.targetRestart && victoryActive) {
-          _toTarget.subVectors(restartBtnCenter, p.pos).normalize().multiplyScalar(12.0);
-          p.vel.lerp(_toTarget, Math.min(1, dt * 10));
-        } else if (p.targetChar && isCharacterHittable(p.targetChar)) {
-          _toTarget.subVectors(p.targetChar.hitCenter, p.pos).normalize().multiplyScalar(12.0);
-          p.vel.lerp(_toTarget, Math.min(1, dt * 9));
+        if (appMode === 'cena1') {
+          if (p.targetKind === 'nomo' && cena1Stage === 1) {
+            _toTarget.subVectors(cena1Friends[1].hitCenter, p.pos).normalize().multiplyScalar(12.0);
+            p.vel.lerp(_toTarget, Math.min(1, dt * 10));
+          } else if (p.targetKind === 'firefly' && cena1Stage === 3 && p.targetFirefly && p.targetFirefly.active) {
+            _toTarget.subVectors(p.targetFirefly.pos, p.pos).normalize().multiplyScalar(12.5);
+            p.vel.lerp(_toTarget, Math.min(1, dt * 11));
+          } else if (p.targetKind === 'seed' && cena1Stage === 5 && seedGroup.visible && !seedTriggered) {
+            _toTarget.subVectors(seedWorldPos, p.pos).normalize().multiplyScalar(12.0);
+            p.vel.lerp(_toTarget, Math.min(1, dt * 12));
+          }
+        } else {
+          if (p.targetKind === 'restart' && victoryActive) {
+            _toTarget.subVectors(restartBtnCenter, p.pos).normalize().multiplyScalar(12.0);
+            p.vel.lerp(_toTarget, Math.min(1, dt * 10));
+          } else if (p.targetKind === 'minigameChar' && p.targetChar && isCharacterHittable(p.targetChar)) {
+            _toTarget.subVectors(p.targetChar.hitCenter, p.pos).normalize().multiplyScalar(12.0);
+            p.vel.lerp(_toTarget, Math.min(1, dt * 9));
+          }
         }
 
         p.pos.addScaledVector(p.vel, dt);
@@ -2513,56 +4140,94 @@
         p.core.rotation.x += dt * 7.0;
         p.core.rotation.y += dt * 9.0;
 
-        // Sparkling magic trail
         p.trailAccum += dt;
         if (p.trailAccum >= 0.014) {
           p.trailAccum = 0;
           spawnMagicTrail(p.pos.x, p.pos.y, p.pos.z);
         }
 
-        // Check hit on 3D "De novo" button
-        if (victoryActive && victoryGroup.visible) {
-          const dx = Math.abs(p.pos.x - restartBtnCenter.x);
-          const dy = Math.abs(p.pos.y - restartBtnCenter.y);
-          const dz = Math.abs(p.pos.z - restartBtnCenter.z);
-          if (dx < 0.60 && dy < 0.32 && dz < 0.45) {
-            spawnHitBurst(restartBtnCenter, _goldColor);
-            playSpatialBell(1046.50, restartBtnCenter, 0.24);
-            if (p.inputSource) triggerHaptics(p.inputSource, 0.6, 120);
-            p.active = false;
-            p.group.visible = false;
-            resetGame();
-            continue;
-          }
-        }
-
-        // Check hit on characters
         let hitSomething = false;
-        if (!victoryActive) {
-          for (let c = 0; c < characters.length; c++) {
-            const ch = characters[c];
-            if (!isCharacterHittable(ch)) continue;
+
+        if (appMode === 'cena1') {
+          if (cena1Stage === 1) {
+            const nomo = cena1Friends[1];
             const clampedY = Math.max(
-              ch.root.position.y + 0.12,
-              Math.min(ch.root.position.y + ch.charHeight * 0.95, p.pos.y)
+              nomo.root.position.y + 0.12,
+              Math.min(nomo.root.position.y + nomo.charHeight * 0.95, p.pos.y)
             );
             const dist = Math.hypot(
-              p.pos.x - ch.root.position.x,
+              p.pos.x - nomo.root.position.x,
               p.pos.y - clampedY,
-              p.pos.z - ch.root.position.z
+              p.pos.z - nomo.root.position.z
             );
-            if (dist <= ch.hitRadius + 0.28) {
-              hitCharacter(ch, p.inputSource);
+            if (dist <= nomo.hitRadius + 0.30) {
               p.active = false;
               p.group.visible = false;
+              hitNomoStage1(p.inputSource);
               hitSomething = true;
-              break;
+            }
+          } else if (cena1Stage === 3) {
+            for (let f = 0; f < fireflies.length; f++) {
+              const ff = fireflies[f];
+              if (!ff.active || ff.caught) continue;
+              if (p.pos.distanceTo(ff.pos) <= 0.50) {
+                p.active = false;
+                p.group.visible = false;
+                hitFireflyStage3(ff, p.inputSource);
+                hitSomething = true;
+                break;
+              }
+            }
+          } else if (cena1Stage === 5 && seedGroup.visible && !seedTriggered) {
+            if (p.pos.distanceTo(seedWorldPos) <= 0.40) {
+              p.active = false;
+              p.group.visible = false;
+              triggerSeedTransition(p.inputSource);
+              hitSomething = true;
+            }
+          }
+        } else {
+          if (victoryActive && victoryGroup.visible) {
+            const dx = Math.abs(p.pos.x - restartBtnCenter.x);
+            const dy = Math.abs(p.pos.y - restartBtnCenter.y);
+            const dz = Math.abs(p.pos.z - restartBtnCenter.z);
+            if (dx < 0.60 && dy < 0.32 && dz < 0.45) {
+              spawnHitBurst(restartBtnCenter, _goldColor, true);
+              playSpatialBell(1046.50, restartBtnCenter, 0.24);
+              if (p.inputSource) triggerHaptics(p.inputSource, 0.6, 120);
+              p.active = false;
+              p.group.visible = false;
+              resetExperience();
+              hitSomething = true;
+            }
+          }
+
+          if (!hitSomething && !victoryActive) {
+            for (let c = 0; c < characters.length; c++) {
+              const ch = characters[c];
+              if (!isCharacterHittable(ch)) continue;
+              const clampedY = Math.max(
+                ch.root.position.y + 0.12,
+                Math.min(ch.root.position.y + ch.charHeight * 0.95, p.pos.y)
+              );
+              const dist = Math.hypot(
+                p.pos.x - ch.root.position.x,
+                p.pos.y - clampedY,
+                p.pos.z - ch.root.position.z
+              );
+              if (dist <= ch.hitRadius + 0.28) {
+                hitCharacter(ch, p.inputSource);
+                p.active = false;
+                p.group.visible = false;
+                hitSomething = true;
+                break;
+              }
             }
           }
         }
+
         if (hitSomething) continue;
 
-        // Ground impact puff
         if (p.pos.y <= 0.06) {
           spawnSmallPuff(p.pos);
           p.active = false;
@@ -2570,39 +4235,16 @@
         }
       }
 
-      // 6. Intro Prompt Fade Out & Victory UI Animation
-      if (introDismissed && introMesh.visible) {
-        introOpacity -= dt * 1.6;
-        if (introOpacity <= 0) {
-          introOpacity = 0;
-          introMesh.visible = false;
-        }
-        introMesh.material.opacity = introOpacity;
-      } else if (introMesh.visible) {
-        introMesh.position.y = 1.56 + Math.sin(elapsed * 1.9) * 0.03;
-      }
-
-      if (victoryActive) {
-        victoryTime += dt;
-        victoryBanner.position.y = 2.38 + Math.sin(elapsed * 1.7) * 0.035;
-        const targetBtnHover = anyRestartHovered ? 1.0 : 0.0;
-        restartBtnHover += (targetBtnHover - restartBtnHover) * Math.min(1, dt * 12);
-        restartBtn.scale.setScalar(1.0 + restartBtnHover * 0.10);
-        restartBtnMat.color.setRGB(
-          1.0,
-          1.0 - restartBtnHover * 0.04,
-          1.0 - restartBtnHover * 0.14
-        );
-      }
-
-      // 7. Update Pooled Points (Golden Pollen + Wand Dust + Magic Trails + Burst Stars)
+      // 6. Update Pooled Points (Golden Pollen Around Rig + Wand Dust + Magic Trails + Stars)
+      const rigX = rig.position.x;
+      const rigZ = rig.position.z;
       for (let i = 0; i < POLLEN_MAX; i++) {
         const idx = POLLEN_START + i;
         const i3 = idx * 3;
         const ph = pPhase[idx];
-        pPositions[i3] = pAnchorX[idx] + Math.sin(elapsed * 0.35 + ph) * 0.85;
+        pPositions[i3] = rigX + pAnchorX[idx] + Math.sin(elapsed * 0.35 + ph) * 0.85;
         pPositions[i3 + 1] = pAnchorY[idx] + Math.sin(elapsed * 0.62 + ph * 1.5) * 0.42;
-        pPositions[i3 + 2] = pAnchorZ[idx] + Math.cos(elapsed * 0.30 + ph * 1.2) * 0.85;
+        pPositions[i3 + 2] = rigZ + pAnchorZ[idx] + Math.cos(elapsed * 0.30 + ph * 1.2) * 0.85;
         const shimmer = 0.62 + 0.38 * Math.sin(elapsed * 1.8 + ph * 2.7);
         pColors[i3] = pBR[idx] * shimmer;
         pColors[i3 + 1] = pBG[idx] * shimmer;
@@ -2634,60 +4276,6 @@
       }
       particleGeo.attributes.position.needsUpdate = true;
       particleGeo.attributes.color.needsUpdate = true;
-
-      // 8. Update Pooled 3D Petals (Finale Rain + Hit Bursts)
-      let petalsDirty = false;
-      for (let i = 0; i < PETAL_TOTAL; i++) {
-        if (!ptActive[i]) continue;
-        petalsDirty = true;
-        const ph = ptPhase[i];
-        if (i < PETAL_RAIN_COUNT) {
-          ptX[i] += (ptVX[i] + Math.sin(elapsed * 1.4 + ph) * 0.35) * dt;
-          ptY[i] += ptVY[i] * dt;
-          ptZ[i] += (ptVZ[i] + Math.cos(elapsed * 1.15 + ph) * 0.30) * dt;
-          ptRX[i] += dt * 1.9;
-          ptRY[i] += dt * 2.4;
-          ptRZ[i] += dt * 1.5;
-          if (ptY[i] < 0.04) {
-            const a = (Math.random() - 0.5) * Math.PI * 1.4;
-            const dist = 1.0 + Math.random() * 7.5;
-            ptX[i] = Math.sin(a) * dist;
-            ptY[i] = 5.8 + Math.random() * 2.8;
-            ptZ[i] = -Math.cos(a) * dist;
-          }
-          _dummy.position.set(ptX[i], ptY[i], ptZ[i]);
-          _dummy.rotation.set(ptRX[i], ptRY[i], ptRZ[i]);
-          _dummy.scale.setScalar(ptScale[i]);
-          _dummy.updateMatrix();
-          petalInst.setMatrixAt(i, _dummy.matrix);
-        } else {
-          ptLife[i] += dt;
-          if (ptLife[i] >= ptMaxLife[i] || ptY[i] < 0.02) {
-            ptActive[i] = 0;
-            _dummy.position.set(0, -999, 0);
-            _dummy.scale.setScalar(0.0001);
-            _dummy.updateMatrix();
-            petalInst.setMatrixAt(i, _dummy.matrix);
-          } else {
-            const frac = ptLife[i] / ptMaxLife[i];
-            ptVY[i] -= 1.65 * dt;
-            ptX[i] += (ptVX[i] + Math.sin(elapsed * 3.0 + ph) * 0.25) * dt;
-            ptY[i] += ptVY[i] * dt;
-            ptZ[i] += (ptVZ[i] + Math.cos(elapsed * 2.6 + ph) * 0.25) * dt;
-            ptRX[i] += dt * 3.4;
-            ptRY[i] += dt * 4.2;
-            ptRZ[i] += dt * 2.8;
-            _dummy.position.set(ptX[i], ptY[i], ptZ[i]);
-            _dummy.rotation.set(ptRX[i], ptRY[i], ptRZ[i]);
-            _dummy.scale.setScalar(ptScale[i] * (1.0 - frac * 0.55));
-            _dummy.updateMatrix();
-            petalInst.setMatrixAt(i, _dummy.matrix);
-          }
-        }
-      }
-      if (petalsDirty) {
-        petalInst.instanceMatrix.needsUpdate = true;
-      }
 
       renderer.render(scene, camera);
     }
