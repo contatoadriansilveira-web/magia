@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Saulinho 3D</title>
+<style>body{margin:0;overflow:hidden;background:#cfe8c5;font:15px system-ui}#t{position:fixed;top:14px;width:100%;text-align:center;color:#23402a;pointer-events:none}</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head><body><div id="t">Carregando o Saulinho...</div>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {VRButton} from 'three/addons/webxr/VRButton.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+const r=new THREE.WebGLRenderer({antialias:true});
+r.setSize(innerWidth,innerHeight);r.setPixelRatio(Math.min(devicePixelRatio,2));r.xr.enabled=true;
+document.body.append(r.domElement,VRButton.createButton(r));
+const s=new THREE.Scene();s.background=new THREE.Color(0xcfe8c5);
+s.environment=new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment()).texture;
+const sun=new THREE.DirectionalLight(0xfff2d6,1.6);sun.position.set(2,4,3);s.add(sun);
+const c=new THREE.PerspectiveCamera(45,innerWidth/innerHeight,.05,50);c.position.set(0,1.3,3.6);
+const o=new OrbitControls(c,r.domElement);o.target.set(0,.95,0);o.enableDamping=true;o.autoRotate=true;o.autoRotateSpeed=2.2;
+const floor=new THREE.Mesh(new THREE.CircleGeometry(1.6,64),new THREE.MeshLambertMaterial({color:0xa9cf98}));
+floor.rotation.x=-Math.PI/2;
+const stage=new THREE.Group();stage.add(floor);s.add(stage);
+new GLTFLoader().load('saulinho.glb',g=>{
+  const m=g.scene;let b=new THREE.Box3().setFromObject(m);
+  m.scale.setScalar(1.9/b.getSize(new THREE.Vector3()).y);
+  b=new THREE.Box3().setFromObject(m);
+  const k=b.getCenter(new THREE.Vector3());m.position.set(-k.x,-b.min.y,-k.z);
+  m.traverse(x=>{if(x.isMesh){x.material.metalness=0;x.material.roughness=.85}});
+  stage.add(m);window.__ok=true;
+  document.getElementById('t').textContent='Saulinho em 3D: arraste para girar, role para aproximar';
+},undefined,e=>{document.getElementById('t').textContent='Erro ao carregar: '+e.message});
+r.xr.addEventListener('sessionstart',()=>stage.position.set(0,0,-2.3));
+r.xr.addEventListener('sessionend',()=>stage.position.set(0,0,0));
+addEventListener('resize',()=>{c.aspect=innerWidth/innerHeight;c.updateProjectionMatrix();r.setSize(innerWidth,innerHeight)});
+r.setAnimationLoop(()=>{if(!r.xr.isPresenting)o.update();r.render(s,c)});
+</script></body></html>
