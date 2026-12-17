@@ -408,84 +408,117 @@
     scene.add(ground);
 
     // =========================================================================
-    // 9 Thick Hiding Trees in Front Arc (3.5m to 7.0m, player looking -Z)
+    // Cutout PNG Vegetation Sprites & Stone Portico
     // =========================================================================
+    const spriteAniso = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+    function loadSpriteTex(path) {
+      const tex = textureLoader.load(path);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = spriteAniso;
+      return tex;
+    }
+
+    const arvoreTex = loadSpriteTex('img/arvore.png');
+    const palmeiraTex = loadSpriteTex('img/palmeira.png');
+    const moitaTex = loadSpriteTex('img/moita.png');
+    const porticoTex = loadSpriteTex('img/portico.png');
+
+    function createSpriteMat(tex) {
+      return new THREE.MeshBasicMaterial({
+        map: tex,
+        alphaTest: 0.5,
+        transparent: false,
+        side: THREE.DoubleSide
+      });
+    }
+
+    const arvoreMat = createSpriteMat(arvoreTex);
+    const palmeiraMat = createSpriteMat(palmeiraTex);
+    const moitaMat = createSpriteMat(moitaTex);
+    const porticoMat = createSpriteMat(porticoTex);
+
+    const unitSpriteGeo = new THREE.PlaneGeometry(1, 1);
+    unitSpriteGeo.translate(0, 0.5, 0);
+
+    const ARVORE_ASPECT = 893 / 1077;
+    const PALMEIRA_ASPECT = 629 / 1088;
+    const MOITA_ASPECT = 1138 / 781;
+    const PORTICO_ASPECT = 870 / 623;
+
+    const swaySprites = [];
+
+    // 1. Stone Portico Highlight at Center Background (0, 0, -9.5), Static
+    {
+      const pHeight = 4.6;
+      const pWidth = pHeight * PORTICO_ASPECT;
+      const porticoRoot = new THREE.Group();
+      porticoRoot.position.set(0, 0, -9.5);
+      porticoRoot.lookAt(0, 0, 0);
+      scene.add(porticoRoot);
+
+      const porticoMesh = new THREE.Mesh(unitSpriteGeo, porticoMat);
+      porticoMesh.scale.set(pWidth, pHeight, 1);
+      porticoMesh.position.y = -0.02;
+      porticoRoot.add(porticoMesh);
+
+      const pillarShadowMat = new THREE.MeshBasicMaterial({
+        map: shadowTex,
+        transparent: true,
+        depthWrite: false
+      });
+      const pillarShadowGeo = new THREE.PlaneGeometry(2.2, 1.5);
+      for (const sx of [-2.15, 2.15]) {
+        const ps = new THREE.Mesh(pillarShadowGeo, pillarShadowMat);
+        ps.rotation.x = -Math.PI / 2;
+        ps.position.set(sx, 0.012, 0);
+        porticoRoot.add(ps);
+      }
+    }
+
+    // 2. 9 Thick Hiding Trees (img/arvore.png, 5.4m to 6.3m, Center Open for Portico Sign)
     const HIDING_TREE_SPECS = [
-      { deg: -66, dist: 4.1, scale: 0.96, sideBias:  1 },
-      { deg: -50, dist: 5.9, scale: 1.06, sideBias:  1 },
-      { deg: -34, dist: 3.9, scale: 0.95, sideBias: -1 },
-      { deg: -18, dist: 6.4, scale: 1.08, sideBias:  1 },
-      { deg:   0, dist: 5.1, scale: 1.04, sideBias:  1 },
-      { deg:  18, dist: 6.5, scale: 1.08, sideBias: -1 },
-      { deg:  34, dist: 4.0, scale: 0.95, sideBias:  1 },
-      { deg:  50, dist: 5.8, scale: 1.05, sideBias: -1 },
-      { deg:  66, dist: 4.2, scale: 0.96, sideBias: -1 }
+      { deg: -82, dist: 4.1, height: 5.4, mirror: false, sideBias:  1, forceSide: true },
+      { deg: -68, dist: 4.9, height: 5.6, mirror: true,  sideBias:  1, forceSide: true },
+      { deg: -55, dist: 5.6, height: 6.0, mirror: false, sideBias:  1, forceSide: true },
+      { deg: -43, dist: 6.3, height: 6.3, mirror: true,  sideBias:  1, forceSide: true },
+      { deg: -30, dist: 7.0, height: 5.5, mirror: false, sideBias:  1, forceSide: true },
+      { deg:  30, dist: 7.0, height: 5.5, mirror: true,  sideBias: -1, forceSide: true },
+      { deg:  46, dist: 6.1, height: 6.3, mirror: false, sideBias: -1, forceSide: true },
+      { deg:  63, dist: 5.1, height: 5.8, mirror: true,  sideBias: -1, forceSide: true },
+      { deg:  79, dist: 4.2, height: 5.4, mirror: false, sideBias: -1, forceSide: true }
     ];
 
     const hidingTrees = [];
-    const hideTrunkMat = new THREE.MeshLambertMaterial({ color: 0x6f4b32 });
-    const hideRootMat = new THREE.MeshLambertMaterial({ color: 0x5d3d28 });
-    const hideCanopyMats = [
-      new THREE.MeshLambertMaterial({ color: 0x3b9c46 }),
-      new THREE.MeshLambertMaterial({ color: 0x4db349 }),
-      new THREE.MeshLambertMaterial({ color: 0x2f873f })
-    ];
-
-    const hideTrunkGeo = new THREE.CylinderGeometry(0.48, 0.72, 3.6, 9);
-    hideTrunkGeo.translate(0, 1.8, 0);
-    const hideRootGeo = new THREE.CylinderGeometry(0.14, 0.34, 1.25, 6);
-    const hideCrownGeo = new THREE.IcosahedronGeometry(1.0, 1);
+    const treeShadowMat = new THREE.MeshBasicMaterial({
+      map: shadowTex,
+      transparent: true,
+      depthWrite: false
+    });
 
     for (let i = 0; i < HIDING_TREE_SPECS.length; i++) {
       const sp = HIDING_TREE_SPECS[i];
       const rad = THREE.MathUtils.degToRad(sp.deg);
       const x = Math.sin(rad) * sp.dist;
       const z = -Math.cos(rad) * sp.dist;
-      const s = sp.scale;
+      const h = sp.height;
+      const w = h * ARVORE_ASPECT;
 
       const root = new THREE.Group();
       root.position.set(x, 0, z);
+      root.lookAt(0, 0, 0);
       scene.add(root);
 
-      const trunk = new THREE.Mesh(hideTrunkGeo, hideTrunkMat);
-      trunk.scale.set(s, s, s);
-      root.add(trunk);
+      const swayGroup = new THREE.Group();
+      swayGroup.position.y = -0.04;
+      root.add(swayGroup);
 
-      // Sturdy flared roots around trunk base
-      for (let r = 0; r < 5; r++) {
-        const a = (r / 5) * Math.PI * 2 + i * 0.4;
-        const rt = new THREE.Mesh(hideRootGeo, hideRootMat);
-        rt.position.set(Math.cos(a) * 0.62 * s, 0.32 * s, Math.sin(a) * 0.62 * s);
-        rt.rotation.z = -Math.cos(a) * 0.85;
-        rt.rotation.x = Math.sin(a) * 0.85;
-        rt.scale.setScalar(s);
-        root.add(rt);
-      }
+      const treeMesh = new THREE.Mesh(unitSpriteGeo, arvoreMat);
+      treeMesh.scale.set(sp.mirror ? -w : w, h, 1);
+      swayGroup.add(treeMesh);
 
-      // Lush swaying canopy group
-      const canopyGroup = new THREE.Group();
-      canopyGroup.position.set(0, 3.45 * s, 0);
-      root.add(canopyGroup);
-
-      const puffs = [
-        [0, 0.75, 0, 1.75, 1.35, 1.75, 0],
-        [-1.05, 0.25, 0.35, 1.25, 0.98, 1.20, 1],
-        [1.05, 0.32, -0.25, 1.28, 1.02, 1.22, 2],
-        [0.15, 1.55, -0.15, 1.20, 0.95, 1.18, 1],
-        [-0.35, 0.20, -0.92, 1.15, 0.90, 1.10, 2]
-      ];
-      for (let p = 0; p < puffs.length; p++) {
-        const [px, py, pz, sx, sy, sz, mIdx] = puffs[p];
-        const puff = new THREE.Mesh(hideCrownGeo, hideCanopyMats[(mIdx + i) % hideCanopyMats.length]);
-        puff.position.set(px * s, py * s, pz * s);
-        puff.scale.set(sx * s, sy * s, sz * s);
-        canopyGroup.add(puff);
-      }
-
-      // Soft ground shadow under tree
       const treeShadow = new THREE.Mesh(
-        new THREE.PlaneGeometry(3.1 * s, 3.1 * s),
-        new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false })
+        new THREE.PlaneGeometry(w * 0.85, w * 0.52),
+        treeShadowMat
       );
       treeShadow.rotation.x = -Math.PI / 2;
       treeShadow.position.y = 0.012;
@@ -500,312 +533,154 @@
         pos: new THREE.Vector3(x, 0, z),
         forward,
         right,
-        trunkRadius: 0.60 * s,
+        trunkRadius: w * 0.145,
         sideBias: sp.sideBias,
-        canopyGroup,
-        phase: i * 0.87,
+        forceSide: sp.forceSide,
+        swayGroup,
+        swaySpeed: 0.92 + (i % 3) * 0.14,
+        swayAmp: 0.011,
+        phase: i * 0.93,
         occupant: null
       });
     }
 
-    // =========================================================================
-    // Animated Surrounding Daytime Forest (Low-Poly Trees, Palms, Ferns, Flowers)
-    // =========================================================================
-    function mergeSimpleGeometries(geometries) {
-      let totalVerts = 0;
-      let totalIndices = 0;
-      const nonIndexed = geometries.map((g) => (g.index ? g.toNonIndexed() : g));
-      for (const g of nonIndexed) {
-        totalVerts += g.attributes.position.count;
-      }
-      const posArr = new Float32Array(totalVerts * 3);
-      const normArr = new Float32Array(totalVerts * 3);
-      let offset = 0;
-      for (const g of nonIndexed) {
-        if (!g.attributes.normal) g.computeVertexNormals();
-        posArr.set(g.attributes.position.array, offset * 3);
-        normArr.set(g.attributes.normal.array, offset * 3);
-        offset += g.attributes.position.count;
-      }
-      const merged = new THREE.BufferGeometry();
-      merged.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
-      merged.setAttribute('normal', new THREE.BufferAttribute(normArr, 3));
-      return merged;
+    function addCrossedFoliageSprite(x, z, height, aspect, mat, mirror, crossAngle, speed, ampZ, ampX, phase, ySink) {
+      const width = height * aspect;
+      const root = new THREE.Group();
+      root.position.set(x, 0, z);
+      root.lookAt(0, 0, 0);
+      scene.add(root);
+
+      const swayGroup = new THREE.Group();
+      swayGroup.position.y = ySink;
+      root.add(swayGroup);
+
+      const planeA = new THREE.Mesh(unitSpriteGeo, mat);
+      planeA.scale.set(mirror ? -width : width, height, 1);
+      swayGroup.add(planeA);
+
+      const planeB = new THREE.Mesh(unitSpriteGeo, mat);
+      planeB.scale.set(mirror ? width * 0.94 : -width * 0.94, height * 0.96, 1);
+      planeB.rotation.y = crossAngle;
+      swayGroup.add(planeB);
+
+      swaySprites.push({
+        group: swayGroup,
+        speed,
+        ampZ,
+        ampX,
+        phase
+      });
     }
 
-    // 1. Background Low-Poly Green Trees with Swaying Canopies (InstancedMesh)
-    const bgTreeData = [];
-    let bgCanopyInst = null;
-    {
-      const rand = makeRng(2042);
-      for (let i = 0; i < 60 && bgTreeData.length < 44; i++) {
-        const angle = (i / 60) * Math.PI * 2 + (rand() - 0.5) * 0.14;
-        const dist = 9.4 + rand() * 14.5;
-        const x = Math.sin(angle) * dist;
-        const z = -Math.cos(angle) * dist;
-        bgTreeData.push({
-          x,
-          z,
-          scale: 0.85 + rand() * 0.95,
-          rot: rand() * Math.PI * 2,
-          phase: rand() * Math.PI * 2,
-          tint: rand()
-        });
-      }
-
-      const count = bgTreeData.length;
-      const trunkGeo = new THREE.CylinderGeometry(0.18, 0.36, 3.2, 6);
-      trunkGeo.translate(0, 1.6, 0);
-
-      const c1 = new THREE.ConeGeometry(1.85, 3.8, 7);
-      c1.translate(0, 1.35, 0);
-      const c2 = new THREE.ConeGeometry(1.38, 3.2, 7);
-      c2.translate(0, 3.2, 0);
-      const c3 = new THREE.ConeGeometry(0.85, 2.2, 7);
-      c3.translate(0, 4.7, 0);
-      const canopyGeo = mergeSimpleGeometries([c1, c2, c3]);
-
-      const trunkInst = new THREE.InstancedMesh(
-        trunkGeo,
-        new THREE.MeshLambertMaterial({ color: 0x6b472f }),
-        count
-      );
-      bgCanopyInst = new THREE.InstancedMesh(
-        canopyGeo,
-        new THREE.MeshLambertMaterial({ color: 0xffffff }),
-        count
-      );
-
-      const dummy = new THREE.Object3D();
-      const col = new THREE.Color();
-      for (let i = 0; i < count; i++) {
-        const t = bgTreeData[i];
-        dummy.position.set(t.x, 0, t.z);
-        dummy.rotation.set(0, t.rot, 0);
-        dummy.scale.setScalar(t.scale);
-        dummy.updateMatrix();
-        trunkInst.setMatrixAt(i, dummy.matrix);
-
-        dummy.position.set(t.x, 2.5 * t.scale, t.z);
-        dummy.updateMatrix();
-        bgCanopyInst.setMatrixAt(i, dummy.matrix);
-
-        col.setHSL(0.28 + t.tint * 0.08, 0.56 + t.tint * 0.14, 0.34 + t.tint * 0.13);
-        bgCanopyInst.setColorAt(i, col);
-      }
-      trunkInst.instanceMatrix.needsUpdate = true;
-      bgCanopyInst.instanceMatrix.needsUpdate = true;
-      bgCanopyInst.instanceColor.needsUpdate = true;
-      scene.add(trunkInst, bgCanopyInst);
-    }
-
-    // 2. Tropical Palm Trees with Swaying Frond Crowns (2 InstancedMeshes)
-    const palmData = [];
-    let palmCrownInst = null;
+    // 3. 10 Tropical Palms (img/palmeira.png, 5.4m to 6.9m, Between & Behind Hiding Trees)
     {
       const rand = makeRng(4419);
-      const palmAngles = [-84, -60, -40, -14, 12, 38, 62, 86, 128, -132, 165, -162];
-      for (let i = 0; i < palmAngles.length; i++) {
-        const rad = THREE.MathUtils.degToRad(palmAngles[i] + (rand() - 0.5) * 8);
-        const dist = 8.4 + rand() * 8.0;
-        palmData.push({
-          x: Math.sin(rad) * dist,
-          z: -Math.cos(rad) * dist,
-          scale: 0.85 + rand() * 0.45,
-          rot: rand() * Math.PI * 2,
-          phase: rand() * Math.PI * 2
-        });
+      const palmSpecs = [
+        { deg: -90, dist: 8.4,  height: 5.8, mirror: false },
+        { deg: -73, dist: 8.8,  height: 6.5, mirror: true  },
+        { deg: -57, dist: 9.4,  height: 6.9, mirror: false },
+        { deg: -41, dist: 8.7,  height: 5.4, mirror: true  },
+        { deg: -23, dist: 11.4, height: 6.3, mirror: false },
+        { deg:  23, dist: 11.4, height: 6.6, mirror: true  },
+        { deg:  39, dist: 8.9,  height: 5.5, mirror: false },
+        { deg:  56, dist: 9.2,  height: 6.8, mirror: true  },
+        { deg:  72, dist: 8.7,  height: 6.2, mirror: false },
+        { deg:  90, dist: 8.6,  height: 5.7, mirror: true  }
+      ];
+      for (let i = 0; i < palmSpecs.length; i++) {
+        const ps = palmSpecs[i];
+        const rad = THREE.MathUtils.degToRad(ps.deg);
+        const x = Math.sin(rad) * ps.dist;
+        const z = -Math.cos(rad) * ps.dist;
+        const crossAngle = (i % 2 === 0 ? 1 : -1) * (0.86 + rand() * 0.16);
+        addCrossedFoliageSprite(
+          x, z, ps.height, PALMEIRA_ASPECT, palmeiraMat, ps.mirror,
+          crossAngle,
+          1.05 + rand() * 0.35,
+          0.018 + rand() * 0.008,
+          0.008 + rand() * 0.005,
+          rand() * Math.PI * 2,
+          -0.05
+        );
       }
-
-      // Gently curved palm trunk (4 stacked angled segments)
-      const segs = [];
-      let cy = 0;
-      let cx = 0;
-      for (let k = 0; k < 5; k++) {
-        const h = 1.15;
-        const rBot = 0.22 - k * 0.025;
-        const rTop = 0.19 - k * 0.024;
-        const sg = new THREE.CylinderGeometry(rTop, rBot, h, 6);
-        sg.translate(0, h * 0.5, 0);
-        sg.rotateZ(-0.06 * k);
-        sg.translate(cx, cy, 0);
-        segs.push(sg);
-        cx += Math.sin(0.06 * k) * h * 0.85;
-        cy += Math.cos(0.06 * k) * h * 0.96;
-      }
-      const palmTrunkGeo = mergeSimpleGeometries(segs);
-      const crownOffsetX = cx;
-      const crownOffsetY = cy;
-
-      // Crown of 7 arching palm fronds
-      const frondParts = [];
-      for (let f = 0; f < 7; f++) {
-        const a = (f / 7) * Math.PI * 2;
-        const f1 = new THREE.BoxGeometry(0.42, 0.06, 1.55);
-        f1.translate(0, 0.12, 0.78);
-        f1.rotateX(-0.22);
-        f1.rotateY(a);
-        frondParts.push(f1);
-
-        const f2 = new THREE.ConeGeometry(0.24, 1.35, 4);
-        f2.rotateX(Math.PI * 0.5 + 0.36);
-        f2.scale(1.0, 0.32, 1.0);
-        f2.translate(0, -0.02, 2.02);
-        f2.rotateY(a);
-        frondParts.push(f2);
-      }
-      const palmCrownGeo = mergeSimpleGeometries(frondParts);
-
-      const pCount = palmData.length;
-      const palmTrunkInst = new THREE.InstancedMesh(
-        palmTrunkGeo,
-        new THREE.MeshLambertMaterial({ color: 0x8a613c }),
-        pCount
-      );
-      palmCrownInst = new THREE.InstancedMesh(
-        palmCrownGeo,
-        new THREE.MeshLambertMaterial({ color: 0x45b849 }),
-        pCount
-      );
-
-      const dummy = new THREE.Object3D();
-      for (let i = 0; i < pCount; i++) {
-        const p = palmData[i];
-        p.crownX = p.x + Math.cos(-p.rot) * crownOffsetX * p.scale;
-        p.crownY = crownOffsetY * p.scale;
-        p.crownZ = p.z + Math.sin(-p.rot) * crownOffsetX * p.scale;
-
-        dummy.position.set(p.x, 0, p.z);
-        dummy.rotation.set(0, p.rot, 0);
-        dummy.scale.setScalar(p.scale);
-        dummy.updateMatrix();
-        palmTrunkInst.setMatrixAt(i, dummy.matrix);
-
-        dummy.position.set(p.crownX, p.crownY, p.crownZ);
-        dummy.updateMatrix();
-        palmCrownInst.setMatrixAt(i, dummy.matrix);
-      }
-      palmTrunkInst.instanceMatrix.needsUpdate = true;
-      palmCrownInst.instanceMatrix.needsUpdate = true;
-      scene.add(palmTrunkInst, palmCrownInst);
     }
 
-    // 3. Lush Ferns (Samambaias) Around Tree Roots & Clearing Perimeter (1 InstancedMesh)
-    const fernData = [];
-    let fernInst = null;
+    // 4. 30 Tropical Bushes (img/moita.png, 0.6m to 1.3m, Outer Tree Feet & Borders, Clear of Characters)
     {
       const rand = makeRng(7321);
-      const frondParts = [];
-      for (let f = 0; f < 6; f++) {
-        const a = (f / 6) * Math.PI * 2 + (f % 2) * 0.18;
-        const leaf = new THREE.ConeGeometry(0.18, 0.88, 4);
-        leaf.translate(0, 0.44, 0);
-        leaf.scale(1.0, 1.0, 0.22);
-        leaf.rotateX(0.95);
-        leaf.rotateY(a);
-        frondParts.push(leaf);
-      }
-      const fernGeo = mergeSimpleGeometries(frondParts);
 
-      // Place ferns near hiding trees and around perimeter
+      // 9 bushes tucked on the non-peeking outer foot of each hiding tree
       for (let i = 0; i < hidingTrees.length; i++) {
         const ht = hidingTrees[i];
-        for (let k = 0; k < 2; k++) {
-          const a = rand() * Math.PI * 2;
-          const r = 0.85 + rand() * 0.45;
-          fernData.push({
-            x: ht.pos.x + Math.cos(a) * r,
-            z: ht.pos.z + Math.sin(a) * r,
-            scale: 0.72 + rand() * 0.45,
-            rot: rand() * Math.PI * 2,
-            phase: rand() * Math.PI * 2,
-            tint: rand()
-          });
-        }
-      }
-      for (let i = 0; i < 34; i++) {
-        const a = rand() * Math.PI * 2;
-        const d = 6.8 + rand() * 8.5;
-        fernData.push({
-          x: Math.sin(a) * d,
-          z: -Math.cos(a) * d,
-          scale: 0.85 + rand() * 0.75,
-          rot: rand() * Math.PI * 2,
-          phase: rand() * Math.PI * 2,
-          tint: rand()
-        });
+        const outerLat = -ht.sideBias * (ht.trunkRadius + 0.38 + rand() * 0.25);
+        const backDepth = 0.16 + rand() * 0.22;
+        const bx = ht.pos.x + ht.right.x * outerLat + ht.forward.x * backDepth;
+        const bz = ht.pos.z + ht.right.z * outerLat + ht.forward.z * backDepth;
+        const h = 0.62 + rand() * 0.28;
+        addCrossedFoliageSprite(
+          bx, bz, h, MOITA_ASPECT, moitaMat, i % 2 === 0,
+          (i % 2 === 0 ? 1 : -1) * (0.84 + rand() * 0.20),
+          1.35 + rand() * 0.45,
+          0.020 + rand() * 0.010,
+          0.010 + rand() * 0.006,
+          rand() * Math.PI * 2,
+          -0.03
+        );
       }
 
-      fernInst = new THREE.InstancedMesh(
-        fernGeo,
-        new THREE.MeshLambertMaterial({ color: 0xffffff }),
-        fernData.length
-      );
-      const dummy = new THREE.Object3D();
-      const col = new THREE.Color();
-      for (let i = 0; i < fernData.length; i++) {
-        const fd = fernData[i];
-        dummy.position.set(fd.x, 0.02, fd.z);
-        dummy.rotation.set(0, fd.rot, 0);
-        dummy.scale.setScalar(fd.scale);
-        dummy.updateMatrix();
-        fernInst.setMatrixAt(i, dummy.matrix);
-        col.setHSL(0.30 + fd.tint * 0.06, 0.62, 0.34 + fd.tint * 0.14);
-        fernInst.setColorAt(i, col);
+      // 2 bushes flanking the portico stone bases
+      for (let i = 0; i < 2; i++) {
+        const sx = i === 0 ? -3.55 : 3.55;
+        const h = 0.94 + rand() * 0.18;
+        addCrossedFoliageSprite(
+          sx, -9.15, h, MOITA_ASPECT, moitaMat, i === 1,
+          (i === 0 ? 0.90 : -0.90),
+          1.42 + rand() * 0.30,
+          0.022,
+          0.010,
+          rand() * Math.PI * 2,
+          -0.03
+        );
       }
-      fernInst.instanceMatrix.needsUpdate = true;
-      fernInst.instanceColor.needsUpdate = true;
-      scene.add(fernInst);
-    }
 
-    // 4. Colorful Daytime Meadow Flowers (2 InstancedMeshes)
-    {
-      const rand = makeRng(5193);
-      const flowerCount = 96;
-      const stemGeo = new THREE.CylinderGeometry(0.014, 0.02, 0.28, 5);
-      stemGeo.translate(0, 0.14, 0);
-      const headGeo = new THREE.DodecahedronGeometry(0.095, 0);
-
-      const stemInst = new THREE.InstancedMesh(
-        stemGeo,
-        new THREE.MeshLambertMaterial({ color: 0x3ba84c }),
-        flowerCount
-      );
-      const headInst = new THREE.InstancedMesh(
-        headGeo,
-        new THREE.MeshLambertMaterial({ color: 0xffffff }),
-        flowerCount
-      );
-
-      const palette = [0xff6ba9, 0xffe042, 0xff8c42, 0xb874ff, 0xffffff, 0x5cd8ff, 0xff5e7a];
-      const dummy = new THREE.Object3D();
-      const col = new THREE.Color();
-      for (let i = 0; i < flowerCount; i++) {
-        const a = rand() * Math.PI * 2;
-        const dist = 2.6 + rand() * 11.0;
-        const x = Math.sin(a) * dist;
-        const z = -Math.cos(a) * dist;
-        const s = 0.75 + rand() * 0.75;
-        const ry = rand() * Math.PI * 2;
-
-        dummy.position.set(x, 0, z);
-        dummy.rotation.set(0, ry, 0);
-        dummy.scale.setScalar(s);
-        dummy.updateMatrix();
-        stemInst.setMatrixAt(i, dummy.matrix);
-
-        dummy.position.set(x, 0.28 * s, z);
-        dummy.scale.set(s * 1.15, s * 0.55, s * 1.15);
-        dummy.updateMatrix();
-        headInst.setMatrixAt(i, dummy.matrix);
-
-        col.setHex(palette[i % palette.length]);
-        headInst.setColorAt(i, col);
+      // 19 perimeter and border bushes behind the trees and around sides/rear
+      const borderBushes = [
+        { deg: -96, dist: 6.4,  h: 0.98 },
+        { deg: -86, dist: 7.9,  h: 1.12 },
+        { deg: -74, dist: 7.8,  h: 0.88 },
+        { deg: -64, dist: 8.6,  h: 1.22 },
+        { deg: -50, dist: 8.2,  h: 0.95 },
+        { deg: -37, dist: 8.9,  h: 1.18 },
+        { deg: -26, dist: 10.6, h: 1.05 },
+        { deg:  26, dist: 10.6, h: 1.08 },
+        { deg:  38, dist: 8.8,  h: 1.15 },
+        { deg:  51, dist: 8.3,  h: 0.92 },
+        { deg:  65, dist: 8.7,  h: 1.24 },
+        { deg:  76, dist: 7.9,  h: 0.86 },
+        { deg:  87, dist: 7.8,  h: 1.10 },
+        { deg:  97, dist: 6.5,  h: 1.02 },
+        { deg: -116, dist: 6.8, h: 1.14 },
+        { deg: -140, dist: 7.4, h: 1.26 },
+        { deg:  168, dist: 7.6, h: 1.06 },
+        { deg:  138, dist: 7.2, h: 1.28 },
+        { deg:  114, dist: 6.6, h: 1.04 }
+      ];
+      for (let i = 0; i < borderBushes.length; i++) {
+        const bb = borderBushes[i];
+        const rad = THREE.MathUtils.degToRad(bb.deg);
+        const bx = Math.sin(rad) * bb.dist;
+        const bz = -Math.cos(rad) * bb.dist;
+        addCrossedFoliageSprite(
+          bx, bz, bb.h, MOITA_ASPECT, moitaMat, i % 2 === 1,
+          (i % 2 === 0 ? 1 : -1) * (0.82 + rand() * 0.24),
+          1.35 + rand() * 0.50,
+          0.022 + rand() * 0.010,
+          0.010 + rand() * 0.006,
+          rand() * Math.PI * 2,
+          -0.03
+        );
       }
-      stemInst.instanceMatrix.needsUpdate = true;
-      headInst.instanceMatrix.needsUpdate = true;
-      headInst.instanceColor.needsUpdate = true;
-      scene.add(stemInst, headInst);
     }
 
     // 5. Flying Butterflies (2 InstancedMeshes for Left/Right Flapping Wings)
@@ -1984,17 +1859,18 @@
       tree.occupant = ch;
       ch.treeIndex = tIdx;
       ch.lastTreeIndex = tIdx;
-      // Pick side, favoring inward direction on extreme edge trees
-      if (Math.abs(HIDING_TREE_SPECS[tIdx].deg) >= 60) {
+      // Pick side, keeping emergence unobstructed outside the sprite trunk
+      if (tree.forceSide) {
         ch.side = tree.sideBias;
       } else {
         ch.side = Math.random() < 0.5 ? -1 : 1;
       }
-      ch.targetOffset = tree.trunkRadius + ch.planeW * 0.48;
+      ch.targetOffset = tree.trunkRadius + ch.planeW * 0.54 + 0.12;
       ch.slideOffset = 0;
       ch.state = 'emerging';
       ch.stateTime = 0;
       ch.stayDuration = 3.5 + Math.random() * 1.5; // 3.5 to 5.0s waving
+      positionCharacterAtTree(ch, 0, 0);
       ch.root.visible = true;
       setCharacterSegment(ch, 'wave');
     }
@@ -2003,8 +1879,10 @@
       const tree = hidingTrees[ch.treeIndex];
       if (!tree) return;
       const lat = ch.side * ch.targetOffset * slideFrac;
-      // Starts tucked behind trunk (+0.48 along forward) and slides beside trunk (-0.06 along forward)
-      const depth = 0.48 * (1.0 - slideFrac) - 0.06 * slideFrac;
+      // Stay behind tree plane until clear of trunk, then step slightly forward beside it (no z-fighting)
+      const stepU = Math.max(0, Math.min(1, (slideFrac - 0.52) / 0.48));
+      const smoothStep = stepU * stepU * (3.0 - 2.0 * stepU);
+      const depth = 0.52 * (1.0 - smoothStep) - 0.24 * smoothStep;
       ch.root.position.set(
         tree.pos.x + tree.right.x * lat + tree.forward.x * depth,
         hopY,
@@ -2482,54 +2360,17 @@
         }
       }
 
-      // 2. Gentle Forest Wind Animation (Hiding Canopies, Background Trees, Palms, Ferns)
+      // 2. Gentle Forest Wind Animation (Base-Pivoted Sprite Sway; Portico Static)
       for (let i = 0; i < hidingTrees.length; i++) {
         const ht = hidingTrees[i];
-        ht.canopyGroup.rotation.z = Math.sin(elapsed * 1.25 + ht.phase) * 0.032;
-        ht.canopyGroup.rotation.x = Math.cos(elapsed * 0.95 + ht.phase) * 0.022;
+        ht.swayGroup.rotation.z = Math.sin(elapsed * ht.swaySpeed + ht.phase) * ht.swayAmp;
       }
 
-      for (let i = 0; i < bgTreeData.length; i++) {
-        const t = bgTreeData[i];
-        _dummy.position.set(t.x, 2.5 * t.scale, t.z);
-        _dummy.rotation.set(
-          Math.cos(elapsed * 0.9 + t.phase) * 0.035,
-          t.rot,
-          Math.sin(elapsed * 1.15 + t.phase) * 0.045
-        );
-        _dummy.scale.setScalar(t.scale);
-        _dummy.updateMatrix();
-        bgCanopyInst.setMatrixAt(i, _dummy.matrix);
+      for (let i = 0; i < swaySprites.length; i++) {
+        const sp = swaySprites[i];
+        sp.group.rotation.z = Math.sin(elapsed * sp.speed + sp.phase) * sp.ampZ;
+        sp.group.rotation.x = Math.cos(elapsed * sp.speed * 0.78 + sp.phase) * sp.ampX;
       }
-      bgCanopyInst.instanceMatrix.needsUpdate = true;
-
-      for (let i = 0; i < palmData.length; i++) {
-        const p = palmData[i];
-        _dummy.position.set(p.crownX, p.crownY, p.crownZ);
-        _dummy.rotation.set(
-          Math.cos(elapsed * 1.1 + p.phase) * 0.06,
-          p.rot,
-          Math.sin(elapsed * 1.35 + p.phase) * 0.075
-        );
-        _dummy.scale.setScalar(p.scale);
-        _dummy.updateMatrix();
-        palmCrownInst.setMatrixAt(i, _dummy.matrix);
-      }
-      palmCrownInst.instanceMatrix.needsUpdate = true;
-
-      for (let i = 0; i < fernData.length; i++) {
-        const fd = fernData[i];
-        _dummy.position.set(fd.x, 0.02, fd.z);
-        _dummy.rotation.set(
-          Math.sin(elapsed * 1.6 + fd.phase) * 0.05,
-          fd.rot,
-          Math.cos(elapsed * 1.4 + fd.phase) * 0.05
-        );
-        _dummy.scale.setScalar(fd.scale);
-        _dummy.updateMatrix();
-        fernInst.setMatrixAt(i, _dummy.matrix);
-      }
-      fernInst.instanceMatrix.needsUpdate = true;
 
       // 3. Flying Butterflies
       for (let i = 0; i < BUTTERFLY_COUNT; i++) {
