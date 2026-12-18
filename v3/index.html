@@ -8,9 +8,18 @@
     />
     <link rel="icon" href="data:," />
     <title>Florybal VR: A Floresta Encantada</title>
-    <script type="module" crossorigin src="./assets/index-BzrgRcEC.js"></script>
+    <script type="module" crossorigin src="./assets/index-B2Rz4l5l.js"></script>
   </head>
   <body style="margin: 0">
-    <div id="scene-container"></div>
+    <div id="carregando" style="position:fixed;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;background:#1d3b2a;color:#ffe9c4;font:600 28px Georgia,serif;z-index:9;text-align:center">
+      <div>Florybal VR</div><div style="font-size:18px;margin-top:12px">Carregando a floresta... <span id="pct">0%</span></div>
+      <div id="erro" style="font-size:14px;margin-top:16px;color:#ffb3a3;max-width:80%"></div>
+    </div>
+    <script>
+      window.addEventListener('error', (e) => { const d = document.getElementById('erro'); if (d) d.textContent = 'Erro: ' + (e.message || e); });
+      window.addEventListener('unhandledrejection', (e) => { const d = document.getElementById('erro'); if (d) d.textContent = 'Erro: ' + (e.reason && e.reason.message || e.reason); });
+      let __n = 0; new PerformanceObserver((l) => { __n += l.getEntries().length; const p = document.getElementById('pct'); if (p) p.textContent = Math.min(99, Math.round(__n / 1.9)) + '%'; }).observe({ type: 'resource', buffered: true });
+    </script>
+    <div id="scene-container"></div>
   </body>
 </html>
