@@ -1,0 +1,28 @@
+{
+  "version": "iwsdk.scene.v1",
+  "units": "meters",
+  "components": {
+    "com.iwsdk.components.DomeGradient": {
+      "sky": [0.36, 0.62, 0.93, 1],
+      "equator": [0.78, 0.88, 0.97, 1],
+      "ground": [0.55, 0.7, 0.45, 1],
+      "elevationDeg": 30,
+      "azimuthDeg": -31,
+      "dither": true
+    },
+    "com.iwsdk.components.IBLGradient": {
+      "sky": [0.75, 0.85, 1, 1],
+      "equator": [0.85, 0.88, 0.85, 1],
+      "ground": [0.45, 0.55, 0.35, 1],
+      "intensity": 0.35
+    }
+  },
+  "environment": {
+    "toneMapping": "aces",
+    "exposure": 1.05,
+    "shadows": true,
+    "shadowMapType": "pcf"
+  },
+  "resources": {},
+  "nodes": []
+}
