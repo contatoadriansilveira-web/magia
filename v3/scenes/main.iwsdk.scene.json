@@ -3,21 +3,56 @@
   "units": "meters",
   "components": {
     "com.iwsdk.components.DomeGradient": {
-      "sky": [0.16, 0.2, 0.42, 1],
-      "equator": [0.93, 0.58, 0.55, 1],
-      "ground": [0.25, 0.3, 0.22, 1],
-      "elevationDeg": 18,
+      "sky": [
+        0.22,
+        0.5,
+        0.92,
+        1
+      ],
+      "equator": [
+        0.76,
+        0.88,
+        0.98,
+        1
+      ],
+      "ground": [
+        0.42,
+        0.55,
+        0.38,
+        1
+      ],
+      "elevationDeg": 10,
       "azimuthDeg": -31,
       "dither": true
     },
     "com.iwsdk.components.IBLGradient": {
-      "sky": [0.6, 0.65, 0.9, 1],
-      "equator": [0.9, 0.75, 0.7, 1],
-      "ground": [0.35, 0.4, 0.3, 1],
-      "intensity": 0.3
+      "sky": [
+        0.7,
+        0.82,
+        1,
+        1
+      ],
+      "equator": [
+        0.92,
+        0.93,
+        0.95,
+        1
+      ],
+      "ground": [
+        0.4,
+        0.48,
+        0.32,
+        1
+      ],
+      "intensity": 0.55
     }
   },
-  "environment": { "toneMapping": "aces", "exposure": 1.05, "shadows": true, "shadowMapType": "pcf" },
+  "environment": {
+    "toneMapping": "aces",
+    "exposure": 1.05,
+    "shadows": true,
+    "shadowMapType": "pcf"
+  },
   "resources": {},
   "nodes": []
 }
