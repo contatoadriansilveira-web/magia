@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>Valdirzinho na Terra Mágica</title>
+  <link rel="stylesheet" href="./estilo.css">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./lib/three.module.min.js",
+      "three/addons/": "./lib/addons/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <canvas id="tela"></canvas>
+
+  <!-- Camada de interface -->
+  <div id="camada-ui">
+    <!-- Tela de carregamento -->
+    <section id="tela-carregando" class="tela-cheia visivel" aria-live="polite">
+      <div class="painel-centro painel-carregando">
+        <div class="logo-bloco">
+          <div class="logo-titulo" data-texto="VALDIRZINHO">VALDIRZINHO</div>
+          <div class="logo-subtitulo">na Terra Mágica</div>
+        </div>
+        <div class="barra-caixa" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="barra-progresso">
+          <div class="barra-preenchimento" id="barra-preenchimento"></div>
+        </div>
+        <p class="carregando-texto" id="carregando-texto">Preparando a Terra Mágica... 0%</p>
+      </div>
+    </section>
+
+    <!-- Tela de título (jogo 3D visível atrás) -->
+    <section id="tela-titulo" class="tela-cheia" aria-label="Tela inicial">
+      <div class="titulo-conteudo">
+        <header class="logo-bloco logo-grande">
+          <h1 class="logo-titulo" data-texto="VALDIRZINHO">VALDIRZINHO</h1>
+          <div class="logo-subtitulo">na Terra Mágica</div>
+        </header>
+
+        <div class="titulo-acoes">
+          <button id="btn-jogar" class="btn-principal" type="button">JOGAR</button>
+        </div>
+
+        <aside class="painel-controles" aria-label="Controles do jogo">
+          <div class="controles-titulo">COMO JOGAR</div>
+          <ul class="controles-lista">
+            <li><span class="tecla">Setas</span> ou <span class="tecla">WASD</span> <span>Andar</span></li>
+            <li><span class="tecla">Espaço</span> <span>Pular (duas vezes = pulo duplo)</span></li>
+            <li><span class="tecla">X</span> ou <span class="tecla">Clique</span> <span>Girar</span></li>
+            <li><span class="tecla">P</span> <span>Pausa</span></li>
+            <li><span class="tecla">M</span> <span>Som</span></li>
+          </ul>
+        </aside>
+      </div>
+    </section>
+
+    <!-- HUD durante o jogo -->
+    <section id="hud-jogo" class="hud-camada" aria-label="Placar do jogo">
+      <div class="hud-topo">
+        <div class="hud-grupo">
+          <!-- Bombons -->
+          <div class="hud-placa" title="Bombons">
+            <svg class="hud-icone" viewBox="0 0 40 40" aria-hidden="true">
+              <path d="M5 13 L12 17 L12 23 L5 27 L8 20 Z" fill="#f4a91a" stroke="#4a2511" stroke-width="2.4" stroke-linejoin="round"/>
+              <path d="M35 13 L28 17 L28 23 L35 27 L32 20 Z" fill="#f4a91a" stroke="#4a2511" stroke-width="2.4" stroke-linejoin="round"/>
+              <ellipse cx="20" cy="20" rx="10.5" ry="9.5" fill="#7a3e1d" stroke="#4a2511" stroke-width="2.6"/>
+              <path d="M13 17 Q20 12 27 17" fill="none" stroke="#ffd23f" stroke-width="2.6" stroke-linecap="round"/>
+              <ellipse cx="16.5" cy="15.5" rx="2.6" ry="1.4" transform="rotate(-22 16.5 15.5)" fill="#fff6e0" opacity="0.8"/>
+            </svg>
+            <span class="hud-valor" id="val-bombons">0</span>
+          </div>
+
+          <!-- Caixotes -->
+          <div class="hud-placa" title="Caixotes">
+            <svg class="hud-icone" viewBox="0 0 40 40" aria-hidden="true">
+              <rect x="6" y="6" width="28" height="28" rx="4" fill="#d98a3c" stroke="#4a2511" stroke-width="2.6"/>
+              <rect x="10.5" y="10.5" width="19" height="19" rx="2" fill="#f0b05e" stroke="#4a2511" stroke-width="2"/>
+              <line x1="11" y1="11" x2="29" y2="29" stroke="#4a2511" stroke-width="2.4" stroke-linecap="round"/>
+              <line x1="29" y1="11" x2="11" y2="29" stroke="#4a2511" stroke-width="2.4" stroke-linecap="round"/>
+              <circle cx="9" cy="9" r="1.4" fill="#4a2511"/>
+              <circle cx="31" cy="9" r="1.4" fill="#4a2511"/>
+              <circle cx="9" cy="31" r="1.4" fill="#4a2511"/>
+              <circle cx="31" cy="31" r="1.4" fill="#4a2511"/>
+            </svg>
+            <span class="hud-valor" id="val-caixas">0/0</span>
+          </div>
+        </div>
+
+        <div class="hud-grupo hud-direita">
+          <!-- Escudo Nomo -->
+          <div class="hud-placa hud-escudo" id="badge-escudo" title="Escudo do Nomo">
+            <svg class="hud-icone" viewBox="0 0 40 40" aria-hidden="true">
+              <path d="M20 4 L33 10 V20 C33 28 27 33.5 20 36 C13 33.5 7 28 7 20 V10 Z" fill="#2d6ce0" stroke="#4a2511" stroke-width="2.6" stroke-linejoin="round"/>
+              <path d="M20 9 L26 21 H14 Z" fill="#e84a7f" stroke="#4a2511" stroke-width="2" stroke-linejoin="round"/>
+              <circle cx="20" cy="24.5" r="4.5" fill="#ffe1bd" stroke="#4a2511" stroke-width="2"/>
+              <path d="M16 26.5 Q20 31 24 26.5" fill="#fff6e0" stroke="#4a2511" stroke-width="1.6"/>
+            </svg>
+            <span class="hud-rotulo-escudo">NOMO</span>
+          </div>
+
+          <!-- Vidas -->
+          <div class="hud-placa" title="Vidas">
+            <svg class="hud-icone" viewBox="0 0 40 40" aria-hidden="true">
+              <path d="M20 34 C19 34 6 25.5 6 15.2 C6 10.2 9.8 6.8 14.2 6.8 C17 6.8 19 8.2 20 10.2 C21 8.2 23 6.8 25.8 6.8 C30.2 6.8 34 10.2 34 15.2 C34 25.5 21 34 20 34 Z" fill="#e53946" stroke="#4a2511" stroke-width="2.6" stroke-linejoin="round"/>
+              <ellipse cx="14" cy="13.5" rx="2.8" ry="1.6" transform="rotate(-30 14 13.5)" fill="#fff6e0" opacity="0.85"/>
+            </svg>
+            <span class="hud-valor" id="val-vidas">5</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Aviso temporário -->
+      <div id="hud-aviso" class="hud-aviso" role="status" aria-live="assertive"></div>
+    </section>
+
+    <!-- Controles virtuais de toque (somente em telas de toque) -->
+    <div id="controles-toque" class="controles-toque" aria-label="Controles de toque">
+      <div id="joy-base" class="joy-base">
+        <div class="joy-anel"></div>
+        <div id="joy-knob" class="joy-knob"></div>
+      </div>
+
+      <div class="botoes-toque">
+        <button id="btn-girar" class="btn-toque btn-toque-girar" type="button">GIRAR</button>
+        <button id="btn-pular" class="btn-toque btn-toque-pular" type="button">PULAR</button>
+      </div>
+    </div>
+
+    <!-- Tela de pausa -->
+    <section id="tela-pausa" class="tela-cheia tela-modal" aria-label="Jogo pausado">
+      <div class="painel-centro painel-modal">
+        <h2 class="modal-titulo">PAUSA</h2>
+        <div class="modal-botoes">
+          <button id="btn-continuar" class="btn-principal" type="button">CONTINUAR</button>
+          <button id="btn-reiniciar" class="btn-secundario" type="button">REINICIAR</button>
+        </div>
+        <p class="modal-dica">Setas ou WASD andar, Espaço pular, X ou clique girar, M som</p>
+      </div>
+    </section>
+
+    <!-- Tela de fim de fase -->
+    <section id="tela-fim" class="tela-cheia tela-modal" aria-label="Fase completa">
+      <div class="painel-centro painel-fim">
+        <h2 class="fim-titulo" data-texto="FASE COMPLETA!">FASE COMPLETA!</h2>
+
+        <div class="medalha-bloco">
+          <div id="fim-medalha-icone" class="medalha-icone" aria-hidden="true"></div>
+          <div class="medalha-info">
+            <div id="fim-medalha-nome" class="medalha-nome">MEDALHA DE OURO</div>
+            <div id="fim-medalha-frase" class="medalha-frase">Aventura incrível na Terra Mágica!</div>
+          </div>
+        </div>
+
+        <div class="fim-grade">
+          <div class="fim-item">
+            <span class="fim-rotulo">Bombons</span>
+            <strong class="fim-numero" id="fim-bombons">0 / 0</strong>
+          </div>
+          <div class="fim-item">
+            <span class="fim-rotulo">Caixotes</span>
+            <strong class="fim-numero" id="fim-caixas">0 / 0</strong>
+          </div>
+          <div class="fim-item">
+            <span class="fim-rotulo">Tempo</span>
+            <strong class="fim-numero" id="fim-tempo">00:00</strong>
+          </div>
+          <div class="fim-item">
+            <span class="fim-rotulo">Quedas</span>
+            <strong class="fim-numero" id="fim-quedas">0</strong>
+          </div>
+        </div>
+
+        <div class="modal-botoes">
+          <button id="btn-repetir" class="btn-principal" type="button">JOGAR DE NOVO</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Cortina de transição (fade) -->
+    <div id="tela-fade" class="tela-fade" aria-hidden="true"></div>
+  </div>
+
+  <script type="module" src="./js/jogo.js"></script>
+</body>
+</html>

@@ -1,0 +1,860 @@
+/* ==========================================================================
+   Valdirzinho na Terra Mágica - Estilos da interface
+   Paleta: creme quente, chocolate, amarelo ouro e azul royal.
+   Fontes do sistema, responsivo e pronto para celular em paisagem.
+   ========================================================================== */
+
+:root {
+  --creme: #fff6e0;
+  --creme-escuro: #f3dfb8;
+  --chocolate: #4a2511;
+  --chocolate-medio: #6e3a1d;
+  --ouro: #ffd23f;
+  --ouro-vivo: #ffe77a;
+  --ouro-escuro: #e59b14;
+  --azul-royal: #1f56c3;
+  --azul-vivo: #2f6ee8;
+  --azul-escuro: #153c8c;
+  --sombra-choc: rgba(74, 37, 17, 0.32);
+  --fonte-titulo: "Arial Black", "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
+  --fonte-corpo: "Trebuchet MS", "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #87ceeb;
+  font-family: var(--fonte-corpo);
+  color: var(--chocolate);
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+#tela {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+#camada-ui {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 10;
+}
+
+/* Telas cheias */
+.tela-cheia {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(14px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+           max(14px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.24s ease, visibility 0.24s ease;
+}
+
+.tela-cheia.visivel {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+#tela-carregando {
+  background: radial-gradient(circle at 50% 35%, #fff6e0 0%, #f3dfb8 65%, #e5c690 100%);
+}
+
+#tela-titulo {
+  /* Deixa o jogo 3D aparecer atrás com leve vinheta quente nas bordas */
+  background: radial-gradient(circle at 50% 42%, rgba(255, 246, 224, 0.04) 38%, rgba(74, 37, 17, 0.34) 100%);
+}
+
+.tela-modal {
+  background: rgba(45, 22, 10, 0.54);
+}
+
+/* ==========================================================================
+   Logotipo tipográfico "VALDIRZINHO na Terra Mágica"
+   ========================================================================== */
+
+.logo-bloco {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.logo-titulo {
+  position: relative;
+  margin: 0;
+  font-family: var(--fonte-titulo);
+  font-weight: 900;
+  font-size: clamp(2.1rem, 6.4vw, 4.4rem);
+  line-height: 1.02;
+  letter-spacing: 0.03em;
+  color: var(--ouro);
+  -webkit-text-stroke: 0.14em var(--chocolate);
+  paint-order: stroke fill;
+  text-shadow:
+    0 0.08em 0 var(--chocolate),
+    0 0.14em 0 #2e1508,
+    0 0.22em 0.32em rgba(46, 21, 8, 0.42);
+  transform: rotate(-1.5deg);
+}
+
+/* Camada dourada limpa por cima para garantir brilho sem cobrir o contorno */
+.logo-titulo::after {
+  content: attr(data-texto);
+  position: absolute;
+  inset: 0;
+  color: transparent;
+  background: linear-gradient(180deg, var(--ouro-vivo) 0%, var(--ouro) 52%, var(--ouro-escuro) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-stroke: 0 transparent;
+  text-shadow: none;
+  pointer-events: none;
+}
+
+.logo-grande .logo-titulo {
+  font-size: clamp(2.4rem, 7.6vw, 5.2rem);
+}
+
+.logo-subtitulo {
+  margin-top: -0.25rem;
+  padding: 0.32em 1.15em;
+  font-family: var(--fonte-titulo);
+  font-weight: 800;
+  font-size: clamp(0.95rem, 2.3vw, 1.55rem);
+  letter-spacing: 0.05em;
+  color: var(--creme);
+  background: var(--azul-royal);
+  border: 3px solid var(--chocolate);
+  border-radius: 999px;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.35),
+    0 4px 0 var(--chocolate),
+    0 8px 16px var(--sombra-choc);
+  transform: rotate(1deg);
+}
+
+/* ==========================================================================
+   Painéis e Botões
+   ========================================================================== */
+
+.painel-centro {
+  background: var(--creme);
+  border: 4px solid var(--chocolate);
+  border-radius: 24px;
+  box-shadow:
+    inset 0 4px 0 #ffffff,
+    inset 0 -4px 0 var(--creme-escuro),
+    0 8px 0 var(--chocolate),
+    0 16px 32px rgba(46, 21, 8, 0.35);
+  padding: 24px 28px;
+  max-width: min(94vw, 540px);
+  width: 100%;
+  text-align: center;
+}
+
+.painel-carregando {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+}
+
+.barra-caixa {
+  width: 100%;
+  max-width: 380px;
+  height: 24px;
+  background: var(--creme-escuro);
+  border: 3px solid var(--chocolate);
+  border-radius: 999px;
+  overflow: hidden;
+  padding: 3px;
+  box-shadow: inset 0 2px 4px rgba(74, 37, 17, 0.25);
+}
+
+.barra-preenchimento {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(180deg, var(--azul-vivo) 0%, var(--azul-royal) 100%);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.4);
+  transition: width 0.14s ease-out;
+}
+
+.carregando-texto {
+  margin: 0;
+  font-weight: 800;
+  font-size: 1rem;
+  color: var(--chocolate);
+}
+
+/* Tela de título */
+.titulo-conteudo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: clamp(12px, 2.8vh, 24px);
+  max-width: min(94vw, 560px);
+  width: 100%;
+}
+
+.titulo-acoes {
+  display: flex;
+  justify-content: center;
+}
+
+.btn-principal,
+.btn-secundario {
+  font-family: var(--fonte-titulo);
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  border: 4px solid var(--chocolate);
+  border-radius: 18px;
+  cursor: pointer;
+  transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.12s ease;
+  outline: none;
+}
+
+.btn-principal {
+  font-size: clamp(1.25rem, 3vw, 1.7rem);
+  padding: 13px 44px;
+  color: var(--chocolate);
+  background: linear-gradient(180deg, var(--ouro-vivo) 0%, var(--ouro) 55%, var(--ouro-escuro) 100%);
+  box-shadow:
+    inset 0 3px 0 rgba(255, 255, 255, 0.65),
+    0 6px 0 var(--chocolate),
+    0 12px 20px var(--sombra-choc);
+}
+
+.btn-principal:hover,
+.btn-principal:focus-visible {
+  filter: brightness(1.05);
+  transform: translateY(-2px);
+  box-shadow:
+    inset 0 3px 0 rgba(255, 255, 255, 0.75),
+    0 8px 0 var(--chocolate),
+    0 14px 24px var(--sombra-choc);
+}
+
+.btn-principal:active {
+  transform: translateY(4px);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.5),
+    0 2px 0 var(--chocolate),
+    0 4px 10px var(--sombra-choc);
+}
+
+.btn-secundario {
+  font-size: clamp(1rem, 2.4vw, 1.25rem);
+  padding: 11px 28px;
+  color: var(--creme);
+  background: linear-gradient(180deg, var(--azul-vivo) 0%, var(--azul-royal) 100%);
+  box-shadow:
+    inset 0 3px 0 rgba(255, 255, 255, 0.35),
+    0 5px 0 var(--chocolate),
+    0 10px 16px var(--sombra-choc);
+}
+
+.btn-secundario:hover,
+.btn-secundario:focus-visible {
+  filter: brightness(1.08);
+  transform: translateY(-2px);
+}
+
+.btn-secundario:active {
+  transform: translateY(3px);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.25),
+    0 2px 0 var(--chocolate);
+}
+
+/* Painel de controles na tela de título */
+.painel-controles {
+  width: 100%;
+  background: rgba(255, 246, 224, 0.94);
+  border: 3.5px solid var(--chocolate);
+  border-radius: 20px;
+  padding: 12px 18px 14px;
+  box-shadow:
+    inset 0 3px 0 #ffffff,
+    0 5px 0 var(--chocolate),
+    0 12px 22px var(--sombra-choc);
+}
+
+.controles-titulo {
+  display: inline-block;
+  margin-bottom: 8px;
+  padding: 3px 14px;
+  font-family: var(--fonte-titulo);
+  font-size: 0.85rem;
+  letter-spacing: 0.06em;
+  color: var(--creme);
+  background: var(--azul-royal);
+  border: 2px solid var(--chocolate);
+  border-radius: 999px;
+}
+
+.controles-lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px 14px;
+  text-align: left;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--chocolate);
+}
+
+.controles-lista li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.controles-lista li:nth-child(2) {
+  grid-column: span 2;
+}
+
+.tecla {
+  display: inline-block;
+  padding: 2px 8px;
+  font-family: var(--fonte-titulo);
+  font-size: 0.78rem;
+  color: var(--chocolate);
+  background: var(--ouro-vivo);
+  border: 2px solid var(--chocolate);
+  border-radius: 7px;
+  box-shadow: 0 2px 0 var(--chocolate);
+}
+
+/* ==========================================================================
+   HUD de Jogo
+   ========================================================================== */
+
+.hud-camada {
+  position: absolute;
+  inset: 0;
+  padding: max(12px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right))
+           max(12px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.2s ease, visibility 0.2s ease;
+}
+
+.hud-camada.visivel {
+  opacity: 1;
+  visibility: visible;
+}
+
+.hud-topo {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.hud-grupo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.hud-direita {
+  justify-content: flex-end;
+}
+
+.hud-placa {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px 6px 10px;
+  background: var(--creme);
+  border: 3px solid var(--chocolate);
+  border-radius: 999px;
+  box-shadow:
+    inset 0 2px 0 #ffffff,
+    inset 0 -3px 0 var(--creme-escuro),
+    0 4px 0 var(--chocolate),
+    0 7px 14px var(--sombra-choc);
+}
+
+.hud-icone {
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+  display: block;
+}
+
+.hud-valor {
+  display: inline-block;
+  font-family: var(--fonte-titulo);
+  font-weight: 900;
+  font-size: 1.35rem;
+  line-height: 1;
+  color: var(--chocolate);
+  min-width: 1.5ch;
+  text-align: center;
+}
+
+.hud-valor.pulando {
+  animation: pulinho 0.28s cubic-bezier(0.22, 1.4, 0.36, 1);
+}
+
+@keyframes pulinho {
+  0%   { transform: scale(1); }
+  38%  { transform: scale(1.38) translateY(-4px); color: var(--azul-royal); }
+  72%  { transform: scale(0.94) translateY(1px); }
+  100% { transform: scale(1); }
+}
+
+.hud-escudo {
+  background: var(--azul-royal);
+  color: var(--creme);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.35),
+    0 4px 0 var(--chocolate),
+    0 7px 14px var(--sombra-choc);
+  display: none;
+}
+
+.hud-escudo.ativo {
+  display: inline-flex;
+  animation: entrada-escudo 0.32s cubic-bezier(0.22, 1.35, 0.36, 1);
+}
+
+.hud-rotulo-escudo {
+  font-family: var(--fonte-titulo);
+  font-size: 0.9rem;
+  letter-spacing: 0.05em;
+  color: var(--ouro-vivo);
+}
+
+@keyframes entrada-escudo {
+  0%   { transform: scale(0.6); opacity: 0; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+/* Aviso temporário */
+.hud-aviso {
+  position: absolute;
+  left: 50%;
+  top: clamp(70px, 14vh, 118px);
+  transform: translate(-50%, -14px) scale(0.94);
+  max-width: min(90vw, 620px);
+  padding: 10px 24px;
+  font-family: var(--fonte-titulo);
+  font-size: clamp(1rem, 2.7vw, 1.45rem);
+  text-align: center;
+  color: var(--creme);
+  background: var(--azul-royal);
+  border: 3.5px solid var(--chocolate);
+  border-radius: 18px;
+  box-shadow:
+    inset 0 3px 0 rgba(255, 255, 255, 0.32),
+    0 5px 0 var(--chocolate),
+    0 12px 24px rgba(46, 21, 8, 0.38);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.22s ease, transform 0.24s cubic-bezier(0.22, 1.3, 0.36, 1), visibility 0.22s ease;
+}
+
+.hud-aviso.visivel {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0) scale(1);
+}
+
+/* ==========================================================================
+   Pausa e Fim de Fase
+   ========================================================================== */
+
+.painel-modal {
+  max-width: 420px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+}
+
+.modal-titulo {
+  margin: 0;
+  font-family: var(--fonte-titulo);
+  font-size: clamp(1.8rem, 4.5vw, 2.4rem);
+  color: var(--azul-royal);
+  text-shadow: 0 2px 0 var(--creme-escuro);
+}
+
+.modal-botoes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+}
+
+.modal-dica {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--chocolate-medio);
+}
+
+.painel-fim {
+  max-width: min(94vw, 540px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+.fim-titulo {
+  position: relative;
+  margin: 0;
+  font-family: var(--fonte-titulo);
+  font-weight: 900;
+  font-size: clamp(1.75rem, 5vw, 2.8rem);
+  color: var(--ouro);
+  -webkit-text-stroke: 0.13em var(--chocolate);
+  paint-order: stroke fill;
+  text-shadow: 0 0.1em 0 var(--chocolate);
+}
+
+.medalha-bloco {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  width: 100%;
+  padding: 10px 16px;
+  background: var(--creme-escuro);
+  border: 3px solid var(--chocolate);
+  border-radius: 18px;
+}
+
+.medalha-icone {
+  width: 68px;
+  height: 68px;
+  flex: 0 0 auto;
+}
+
+.medalha-icone svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.medalha-info {
+  text-align: left;
+}
+
+.medalha-nome {
+  font-family: var(--fonte-titulo);
+  font-size: clamp(1.05rem, 2.6vw, 1.35rem);
+  color: var(--azul-royal);
+}
+
+.medalha-frase {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--chocolate);
+  margin-top: 2px;
+}
+
+.fim-grade {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.fim-item {
+  background: #ffffff;
+  border: 3px solid var(--chocolate);
+  border-radius: 14px;
+  padding: 10px 12px;
+  box-shadow: 0 3px 0 var(--chocolate);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.fim-rotulo {
+  font-size: 0.82rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--chocolate-medio);
+}
+
+.fim-numero {
+  font-family: var(--fonte-titulo);
+  font-size: clamp(1.15rem, 2.8vw, 1.45rem);
+  color: var(--chocolate);
+}
+
+/* ==========================================================================
+   Controles Virtuais de Toque
+   ========================================================================== */
+
+.controles-toque {
+  position: absolute;
+  inset: 0;
+  display: none;
+  pointer-events: none;
+}
+
+.controles-toque.visivel {
+  display: block;
+}
+
+.joy-base {
+  position: absolute;
+  left: max(20px, env(safe-area-inset-left));
+  bottom: max(20px, env(safe-area-inset-bottom));
+  width: 132px;
+  height: 132px;
+  border-radius: 50%;
+  background: rgba(255, 246, 224, 0.34);
+  border: 4px solid rgba(74, 37, 17, 0.72);
+  box-shadow: 0 6px 14px rgba(46, 21, 8, 0.25);
+  pointer-events: auto;
+  touch-action: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.joy-anel {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  border: 2px dashed rgba(74, 37, 17, 0.35);
+  pointer-events: none;
+}
+
+.joy-knob {
+  position: absolute;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, var(--ouro-vivo), var(--ouro) 65%, var(--ouro-escuro));
+  border: 4px solid var(--chocolate);
+  box-shadow: 0 4px 0 var(--chocolate);
+  pointer-events: none;
+  will-change: transform;
+}
+
+.botoes-toque {
+  position: absolute;
+  right: max(18px, env(safe-area-inset-right));
+  bottom: max(20px, env(safe-area-inset-bottom));
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+  pointer-events: none;
+}
+
+.btn-toque {
+  width: 82px;
+  height: 82px;
+  border-radius: 50%;
+  font-family: var(--fonte-titulo);
+  font-size: 0.92rem;
+  letter-spacing: 0.03em;
+  border: 4px solid var(--chocolate);
+  box-shadow:
+    inset 0 3px 0 rgba(255, 255, 255, 0.45),
+    0 5px 0 var(--chocolate),
+    0 8px 16px rgba(46, 21, 8, 0.32);
+  pointer-events: auto;
+  touch-action: none;
+  cursor: pointer;
+  transition: transform 0.06s ease, box-shadow 0.06s ease;
+}
+
+.btn-toque-pular {
+  width: 90px;
+  height: 90px;
+  color: var(--chocolate);
+  background: linear-gradient(180deg, var(--ouro-vivo) 0%, var(--ouro) 70%, var(--ouro-escuro) 100%);
+}
+
+.btn-toque-girar {
+  color: var(--creme);
+  background: linear-gradient(180deg, var(--azul-vivo) 0%, var(--azul-royal) 100%);
+}
+
+.btn-toque.ativo {
+  transform: translateY(4px) scale(0.95);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.3),
+    0 1px 0 var(--chocolate);
+}
+
+/* ==========================================================================
+   Cortina de Fade
+   ========================================================================== */
+
+.tela-fade {
+  position: absolute;
+  inset: 0;
+  background: #2b1408;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.24s ease;
+  z-index: 30;
+}
+
+.tela-fade.escuro {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* ==========================================================================
+   Responsividade (celular em paisagem e telas compactas)
+   ========================================================================== */
+
+@media (max-width: 640px) {
+  .controles-lista {
+    grid-template-columns: 1fr;
+    font-size: 0.86rem;
+  }
+
+  .controles-lista li:nth-child(2) {
+    grid-column: span 1;
+  }
+
+  .hud-placa {
+    padding: 5px 10px 5px 8px;
+    gap: 6px;
+  }
+
+  .hud-icone {
+    width: 24px;
+    height: 24px;
+  }
+
+  .hud-valor {
+    font-size: 1.1rem;
+  }
+}
+
+@media (max-height: 500px) {
+  .titulo-conteudo {
+    gap: 8px;
+  }
+
+  .logo-grande .logo-titulo {
+    font-size: clamp(1.9rem, 6vw, 3rem);
+  }
+
+  .logo-subtitulo {
+    font-size: 0.85rem;
+    padding: 0.22em 0.9em;
+  }
+
+  .btn-principal {
+    font-size: 1.15rem;
+    padding: 9px 32px;
+  }
+
+  .painel-controles {
+    padding: 8px 14px 10px;
+  }
+
+  .controles-titulo {
+    margin-bottom: 5px;
+    font-size: 0.76rem;
+  }
+
+  .controles-lista {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    font-size: 0.78rem;
+    gap: 5px 10px;
+  }
+
+  .controles-lista li:nth-child(2) {
+    grid-column: span 2;
+  }
+
+  .painel-fim {
+    padding: 14px 18px;
+    gap: 10px;
+  }
+
+  .medalha-icone {
+    width: 50px;
+    height: 50px;
+  }
+
+  .fim-grade {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .fim-item {
+    padding: 6px 8px;
+  }
+
+  .joy-base {
+    width: 112px;
+    height: 112px;
+  }
+
+  .joy-knob {
+    width: 48px;
+    height: 48px;
+  }
+
+  .btn-toque {
+    width: 72px;
+    height: 72px;
+    font-size: 0.82rem;
+  }
+
+  .btn-toque-pular {
+    width: 78px;
+    height: 78px;
+  }
+}
+
+/* Tela final: painel na direita para a danca do Valdirzinho aparecer na esquerda */
+@media (min-aspect-ratio: 6/5) {
+  #tela-fim { background: linear-gradient(90deg, rgba(45, 22, 10, 0) 38%, rgba(45, 22, 10, 0.5) 75%); }
+  #tela-fim .painel-fim { margin-left: auto; margin-right: 4vw; max-width: min(48vw, 500px); }
+}
+@media (min-aspect-ratio: 6/5) and (max-height: 520px) {
+  #tela-fim .painel-fim { max-width: 56vw; gap: 8px; padding: 10px 14px; margin-right: 2vw; }
+  #tela-fim .fim-titulo { font-size: 1.35rem; }
+  #tela-fim .medalha-bloco { padding: 4px 10px; }
+  #tela-fim .medalha-bloco svg { width: 34px; height: 34px; }
+  #tela-fim .fim-numero { font-size: 0.9rem; white-space: nowrap; }
+  #tela-fim .btn-principal { font-size: 1rem; padding: 8px 20px; }
+}
