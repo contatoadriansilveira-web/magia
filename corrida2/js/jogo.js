@@ -7,6 +7,7 @@ import { hud, toque } from './hud.js';
 import * as som from './som.js';
 import { criarLuz } from './luz.js';
 import * as pecas from './pecas.js';
+import { criarGnomo } from './gnomo.js';
 
 // ============================================================================
 // Constantes de fisica, jogabilidade e camera
@@ -352,46 +353,6 @@ function criarTexturaCoracao() {
   return tex;
 }
 
-function criarTexturaGnomoFallback() {
-  const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 128;
-  const ctx = c.getContext('2d');
-  ctx.clearRect(0, 0, 128, 128);
-  // Aura suave
-  const g = ctx.createRadialGradient(64, 64, 12, 64, 64, 60);
-  g.addColorStop(0, 'rgba(255, 224, 120, 0.85)');
-  g.addColorStop(1, 'rgba(255, 224, 120, 0)');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 128, 128);
-  // Chapeu pontudo rosa
-  ctx.fillStyle = '#ec4899';
-  ctx.beginPath();
-  ctx.moveTo(64, 14);
-  ctx.lineTo(94, 62);
-  ctx.lineTo(34, 62);
-  ctx.closePath();
-  ctx.fill();
-  // Rosto e barba
-  ctx.fillStyle = '#ffd5b4';
-  ctx.beginPath();
-  ctx.arc(64, 72, 22, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#ffffff';
-  ctx.beginPath();
-  ctx.arc(64, 88, 22, 0, Math.PI);
-  ctx.fill();
-  // Olhos
-  ctx.fillStyle = '#1f2937';
-  ctx.beginPath();
-  ctx.arc(56, 68, 3.5, 0, Math.PI * 2);
-  ctx.arc(72, 68, 3.5, 0, Math.PI * 2);
-  ctx.fill();
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
 // ============================================================================
 // Conversao para Lambert e normalizacao de modelos GLTF
 // ============================================================================
@@ -641,7 +602,7 @@ class SistemaParticulas {
 // Classe Jogador (Valdirzinho)
 // ============================================================================
 class Jogador {
-  constructor(cena, gltfValdir, texGnomo, texSombra) {
+  constructor(cena, gltfValdir, texSombra) {
     this.pos = new THREE.Vector3(0, 0, 0);
     this.vel = new THREE.Vector3(0, 0, 0);
     this.rotY = Math.PI; // olhando para -z (frente do trajeto)
@@ -716,16 +677,9 @@ class Jogador {
     this.anelGiro2.visible = false;
     this.grupo.add(this.anelGiro2);
 
-    // Escudo do Gnomo flutuando ao lado do ombro
-    const matGnomo = new THREE.SpriteMaterial({
-      map: texGnomo,
-      transparent: true,
-      depthWrite: false,
-    });
-    this.spriteGnomo = new THREE.Sprite(matGnomo);
-    this.spriteGnomo.scale.set(0.82, 0.82, 1);
-    this.spriteGnomo.visible = false;
-    cena.add(this.spriteGnomo);
+    // Gnomo guardiao (cabeca 3D) flutuando ao lado do ombro
+    this.gnomo = criarGnomo();
+    cena.add(this.gnomo.grupo);
 
     // Sombra redonda falsa sob o jogador para mirar o pulo
     const sombraGeo = new THREE.PlaneGeometry(1.15, 1.15);
@@ -930,23 +884,9 @@ class Jogador {
       }
     }
 
-    // Escudo do gnomo acompanhando o ombro
-    if (this.escudo) {
-      this.spriteGnomo.visible = true;
-      const alvoX = this.pos.x + Math.cos(this.rotY) * 0.82;
-      const alvoY = this.pos.y + 1.48 + Math.sin(tempoTotal * 4.2) * 0.13;
-      const alvoZ = this.pos.z - Math.sin(this.rotY) * 0.82;
-      if (dt > 0) {
-        const ks = Math.min(1, dt * 11);
-        this.spriteGnomo.position.x = lerpar(this.spriteGnomo.position.x, alvoX, ks);
-        this.spriteGnomo.position.y = lerpar(this.spriteGnomo.position.y, alvoY, ks);
-        this.spriteGnomo.position.z = lerpar(this.spriteGnomo.position.z, alvoZ, ks);
-      } else {
-        this.spriteGnomo.position.set(alvoX, alvoY, alvoZ);
-      }
-    } else {
-      this.spriteGnomo.visible = false;
-    }
+    // Gnomo guardiao sempre do lado direito da tela, na altura da cabeca
+    const ladoTela = camera.position.z >= this.pos.z ? 1 : -1;
+    this.gnomo.atualizar(dt, tempoTotal, this.escudo, this.pos.x + 0.98 * ladoTela, this.pos.y + 1.5, this.pos.z + 0.1, camera);
 
     // Sombra falsa no ponto de queda
     if (alturaSombra !== null && Number.isFinite(alturaSombra)) {
@@ -3398,7 +3338,7 @@ window.__jogo = {
 async function iniciar() {
   hud.carregando(0.05);
 
-  const totalTarefas = 7;
+  const totalTarefas = 6;
   let concluidas = 0;
   const marcarProgresso = () => {
     concluidas++;
@@ -3426,7 +3366,6 @@ async function iniciar() {
     gltfCrate,
     gltfRaptor,
     gltfTri,
-    texGnomoArq,
   ] = await Promise.all([
     carregarMundoSeguro(),
     rastrear(carregarGLTFSeguro('./modelos/hd/valdirzinho.glb')),
@@ -3434,17 +3373,15 @@ async function iniciar() {
     rastrear(Promise.resolve(null)),
     rastrear(carregarGLTFSeguro('./modelos/hd/Velociraptor.glb')),
     rastrear(carregarGLTFSeguro('./modelos/hd/Triceratops.glb')),
-    rastrear(carregarTexturaSegura('./img/gnomo.png')),
   ]);
 
   mundo = mundoCarregado;
 
   const texSombra = criarTexturaSombra();
-  const texGnomo = texGnomoArq || criarTexturaGnomoFallback();
   const texCoracao = criarTexturaCoracao();
 
   particulas = new SistemaParticulas(cena, 180);
-  jogador = new Jogador(cena, gltfValdir, texGnomo, texSombra);
+  jogador = new Jogador(cena, gltfValdir, texSombra);
 
   construirInstanciasBombons(gltfCoin);
   construirCaixas(gltfCrate);
