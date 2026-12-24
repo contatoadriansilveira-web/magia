@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>Valdirzinho: Corrida na Terra Mágica</title>
+  <link rel="stylesheet" href="./estilo.css">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./lib/three.module.min.js",
+      "three/addons/": "./lib/addons/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <canvas id="tela"></canvas>
+
+  <!-- Camada de interface do jogo -->
+  <div id="camada-ui">
+
+    <!-- Tela de carregamento -->
+    <section id="tela-carregando" class="tela-cheia visivel" aria-live="polite" aria-label="Carregando o jogo">
+      <div class="carregando-conteudo">
+        <div class="logo-bloco logo-carregando">
+          <div class="logo-marca">
+            <div class="logo-titulo" data-texto="VALDIRZINHO">
+              VALDIRZINHO
+              <span class="logo-brilho" aria-hidden="true"></span>
+            </div>
+            <svg class="logo-calda" viewBox="0 0 360 28" preserveAspectRatio="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="calda-grad-c" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#fff0a8"/>
+                  <stop offset="55%" stop-color="#f7b32b"/>
+                  <stop offset="100%" stop-color="#c96a08"/>
+                </linearGradient>
+              </defs>
+              <path d="M12 4 H348 C340 12 332 10 326 16 C320 22 314 26 308 16 C301 6 286 11 278 18 C271 24 262 22 257 13 C251 5 228 8 219 19 C213 26 202 25 198 14 C193 4 166 7 156 17 C148 25 138 22 132 12 C125 4 98 9 90 20 C83 27 72 23 67 13 C61 5 34 8 24 16 C18 20 14 13 12 4 Z" fill="url(#calda-grad-c)" stroke="#3a1909" stroke-width="3" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <div class="logo-subtitulo">Corrida na Terra Mágica</div>
+        </div>
+
+        <div class="barra-chocolate-bloco">
+          <div class="barra-chocolate" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="barra-progresso">
+            <div class="barra-chocolate-fundo" aria-hidden="true">
+              <span></span><span></span><span></span><span></span>
+              <span></span><span></span><span></span><span></span>
+            </div>
+            <div class="barra-chocolate-preenchimento" id="barra-preenchimento">
+              <div class="barra-chocolate-quadrados" id="barra-quadrados" aria-hidden="true">
+                <span></span><span></span><span></span><span></span>
+                <span></span><span></span><span></span><span></span>
+              </div>
+            </div>
+          </div>
+          <div class="carregando-status">
+            <span class="carregando-texto" id="carregando-texto">Preparando a Terra Mágica...</span>
+            <span class="carregando-pct" id="carregando-pct">0%</span>
+          </div>
+        </div>
+
+        <p class="carregando-dica visivel" id="carregando-dica">Pressione Espaço duas vezes no ar para fazer o pulo duplo.</p>
+      </div>
+    </section>
+
+    <!-- Tela de título (jogo 3D aberto atrás, sem painel central) -->
+    <section id="tela-titulo" class="tela-cheia" aria-label="Tela inicial">
+      <div class="titulo-palco">
+        <div class="titulo-coluna">
+          <header class="logo-bloco logo-grande">
+            <div class="logo-marca">
+              <h1 class="logo-titulo" data-texto="VALDIRZINHO">
+                VALDIRZINHO
+                <span class="logo-brilho" aria-hidden="true"></span>
+              </h1>
+              <svg class="logo-calda" viewBox="0 0 360 28" preserveAspectRatio="none" aria-hidden="true">
+                <defs>
+                  <linearGradient id="calda-grad-t" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#fff4b8"/>
+                    <stop offset="50%" stop-color="#ffbe33"/>
+                    <stop offset="100%" stop-color="#c96708"/>
+                  </linearGradient>
+                </defs>
+                <path d="M12 4 H348 C340 12 332 10 326 16 C320 22 314 26 308 16 C301 6 286 11 278 18 C271 24 262 22 257 13 C251 5 228 8 219 19 C213 26 202 25 198 14 C193 4 166 7 156 17 C148 25 138 22 132 12 C125 4 98 9 90 20 C83 27 72 23 67 13 C61 5 34 8 24 16 C18 20 14 13 12 4 Z" fill="url(#calda-grad-t)" stroke="#3a1909" stroke-width="3" stroke-linejoin="round"/>
+              </svg>
+            </div>
+            <div class="logo-subtitulo">Corrida na Terra Mágica</div>
+          </header>
+
+          <div class="titulo-acoes">
+            <button id="btn-jogar" class="btn-principal btn-jogar" type="button">
+              <span class="btn-face">JOGAR</span>
+            </button>
+          </div>
+        </div>
+
+        <footer class="titulo-rodape" aria-label="Controles do jogo">
+          <ul class="controles-linha">
+            <li><kbd class="tecla">Setas</kbd><span class="tecla-ou">ou</span><kbd class="tecla">WASD</kbd><span class="tecla-acao">Andar</span></li>
+            <li><kbd class="tecla">Espaço</kbd><span class="tecla-acao">Pular e pulo duplo</span></li>
+            <li><kbd class="tecla">X</kbd><span class="tecla-ou">ou</span><kbd class="tecla">Clique</kbd><span class="tecla-acao">Girar</span></li>
+            <li><kbd class="tecla">P</kbd><span class="tecla-acao">Pausa</span></li>
+            <li><kbd class="tecla">M</kbd><span class="tecla-acao">Som</span></li>
+          </ul>
+        </footer>
+      </div>
+    </section>
+
+    <!-- HUD durante o jogo (limpo, sem caixas pesadas) -->
+    <section id="hud-jogo" class="hud-camada" aria-label="Placar do jogo">
+      <div class="hud-barra-topo">
+
+        <!-- Superior esquerdo: retrato com anel de escudo + corações de vida -->
+        <div class="hud-esq">
+          <div class="retrato-bloco" id="hud-retrato-wrap" title="Valdirzinho">
+            <svg class="escudo-anel" viewBox="0 0 84 84" aria-hidden="true">
+              <defs>
+                <linearGradient id="escudo-grad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#fff4b2"/>
+                  <stop offset="50%" stop-color="#ff79b0"/>
+                  <stop offset="100%" stop-color="#ffd046"/>
+                </linearGradient>
+              </defs>
+              <circle class="escudo-trilho" cx="42" cy="42" r="38"/>
+              <circle class="escudo-arco" id="escudo-anel-arco" cx="42" cy="42" r="38"/>
+            </svg>
+
+            <div class="retrato-moldura">
+              <img id="hud-retrato-img" class="retrato-img" src="./img/hd/retrato.png" alt="Valdirzinho" width="64" height="64">
+              <svg class="retrato-fallback" viewBox="0 0 64 64" aria-hidden="true">
+                <defs>
+                  <radialGradient id="rf-bg" cx="50%" cy="35%" r="65%">
+                    <stop offset="0%" stop-color="#ffe6a8"/>
+                    <stop offset="100%" stop-color="#d48c3e"/>
+                  </radialGradient>
+                </defs>
+                <rect width="64" height="64" fill="url(#rf-bg)"/>
+                <circle cx="32" cy="36" r="17" fill="#ffd2a6" stroke="#3a1909" stroke-width="2.6"/>
+                <path d="M14 31 C14 17 22 11 32 11 C42 11 50 17 50 31 Z" fill="#1e5bc6" stroke="#3a1909" stroke-width="2.6" stroke-linejoin="round"/>
+                <path d="M17 29 Q32 23 53 31 L48 35 Q32 30 16 33 Z" fill="#ffd23f" stroke="#3a1909" stroke-width="2.4" stroke-linejoin="round"/>
+                <circle cx="26" cy="37" r="2.7" fill="#2b1307"/>
+                <circle cx="38" cy="37" r="2.7" fill="#2b1307"/>
+                <circle cx="25.2" cy="36" r="0.9" fill="#ffffff"/>
+                <circle cx="37.2" cy="36" r="0.9" fill="#ffffff"/>
+                <path d="M26 44 Q32 49 38 44" fill="none" stroke="#3a1909" stroke-width="2.6" stroke-linecap="round"/>
+                <ellipse cx="21" cy="41" rx="2.6" ry="1.5" fill="#ff8f8f" opacity="0.65"/>
+                <ellipse cx="43" cy="41" rx="2.6" ry="1.5" fill="#ff8f8f" opacity="0.65"/>
+              </svg>
+            </div>
+
+            <!-- Selo discreto do escudo do Gnomo na borda do retrato -->
+            <div class="escudo-selo" id="badge-escudo" title="Escudo do Gnomo ativo" aria-hidden="true">
+              <svg viewBox="0 0 32 32">
+                <circle cx="16" cy="16" r="14" fill="#3a1909"/>
+                <circle cx="16" cy="16" r="11.5" fill="#e84a8a"/>
+                <path d="M16 5.5 L23 18.5 H9 Z" fill="#ffd23f" stroke="#3a1909" stroke-width="1.8" stroke-linejoin="round"/>
+                <circle cx="16" cy="21" r="4" fill="#ffe1bd" stroke="#3a1909" stroke-width="1.6"/>
+              </svg>
+            </div>
+          </div>
+
+          <div class="vidas-bloco" id="hud-vidas" title="Vidas" aria-label="Vidas restantes">
+            <span class="coracao-item cheio" data-idx="0">
+              <svg viewBox="0 0 28 28" aria-hidden="true">
+                <path d="M14 24.5 C13.2 24.5 3.5 18 3.5 10.5 C3.5 6.5 6.5 3.8 9.8 3.8 C11.9 3.8 13.3 5 14 6.5 C14.7 5 16.1 3.8 18.2 3.8 C21.5 3.8 24.5 6.5 24.5 10.5 C24.5 18 14.8 24.5 14 24.5 Z" fill="#ef3948" stroke="#3a1909" stroke-width="2.6" stroke-linejoin="round"/>
+                <ellipse cx="9.6" cy="9.4" rx="2.2" ry="1.2" transform="rotate(-32 9.6 9.4)" fill="#fff5df" opacity="0.85"/>
+              </svg>
+            </span>
+            <span class="coracao-item cheio" data-idx="1">
+              <svg viewBox="0 0 28 28" aria-hidden="true">
+                <path d="M14 24.5 C13.2 24.5 3.5 18 3.5 10.5 C3.5 6.5 6.5 3.8 9.8 3.8 C11.9 3.8 13.3 5 14 6.5 C14.7 5 16.1 3.8 18.2 3.8 C21.5 3.8 24.5 6.5 24.5 10.5 C24.5 18 14.8 24.5 14 24.5 Z" fill="#ef3948" stroke="#3a1909" stroke-width="2.6" stroke-linejoin="round"/>
+                <ellipse cx="9.6" cy="9.4" rx="2.2" ry="1.2" transform="rotate(-32 9.6 9.4)" fill="#fff5df" opacity="0.85"/>
+              </svg>
+            </span>
+            <span class="coracao-item cheio" data-idx="2">
+              <svg viewBox="0 0 28 28" aria-hidden="true">
+                <path d="M14 24.5 C13.2 24.5 3.5 18 3.5 10.5 C3.5 6.5 6.5 3.8 9.8 3.8 C11.9 3.8 13.3 5 14 6.5 C14.7 5 16.1 3.8 18.2 3.8 C21.5 3.8 24.5 6.5 24.5 10.5 C24.5 18 14.8 24.5 14 24.5 Z" fill="#ef3948" stroke="#3a1909" stroke-width="2.6" stroke-linejoin="round"/>
+                <ellipse cx="9.6" cy="9.4" rx="2.2" ry="1.2" transform="rotate(-32 9.6 9.4)" fill="#fff5df" opacity="0.85"/>
+              </svg>
+            </span>
+            <span class="coracao-item cheio" data-idx="3">
+              <svg viewBox="0 0 28 28" aria-hidden="true">
+                <path d="M14 24.5 C13.2 24.5 3.5 18 3.5 10.5 C3.5 6.5 6.5 3.8 9.8 3.8 C11.9 3.8 13.3 5 14 6.5 C14.7 5 16.1 3.8 18.2 3.8 C21.5 3.8 24.5 6.5 24.5 10.5 C24.5 18 14.8 24.5 14 24.5 Z" fill="#ef3948" stroke="#3a1909" stroke-width="2.6" stroke-linejoin="round"/>
+                <ellipse cx="9.6" cy="9.4" rx="2.2" ry="1.2" transform="rotate(-32 9.6 9.4)" fill="#fff5df" opacity="0.85"/>
+              </svg>
+            </span>
+            <span class="coracao-item cheio" data-idx="4">
+              <svg viewBox="0 0 28 28" aria-hidden="true">
+                <path d="M14 24.5 C13.2 24.5 3.5 18 3.5 10.5 C3.5 6.5 6.5 3.8 9.8 3.8 C11.9 3.8 13.3 5 14 6.5 C14.7 5 16.1 3.8 18.2 3.8 C21.5 3.8 24.5 6.5 24.5 10.5 C24.5 18 14.8 24.5 14 24.5 Z" fill="#ef3948" stroke="#3a1909" stroke-width="2.6" stroke-linejoin="round"/>
+                <ellipse cx="9.6" cy="9.4" rx="2.2" ry="1.2" transform="rotate(-32 9.6 9.4)" fill="#fff5df" opacity="0.85"/>
+              </svg>
+            </span>
+            <span class="vidas-extra" id="val-vidas-extra" aria-hidden="true"></span>
+          </div>
+        </div>
+
+        <!-- Topo centro: trilha fina de progresso com 5 marcos e cabecinha -->
+        <div class="hud-centro">
+          <div class="trilha-progresso" id="trilha-progresso" role="progressbar" aria-label="Progresso na fase" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <div class="trilha-linha">
+              <div class="trilha-preenchimento" id="trilha-preenchimento"></div>
+            </div>
+
+            <div class="trilha-marcos" id="trilha-marcos" aria-hidden="true">
+              <!-- Portão (s=14) -->
+              <span class="trilha-marco alcancado" data-pos="0.04" style="left: 4%" title="Entrada">
+                <svg viewBox="0 0 20 20">
+                  <path d="M3 17 V9 C3 4.8 6.1 2.5 10 2.5 C13.9 2.5 17 4.8 17 9 V17 H13.5 V10 C13.5 8 12 6.8 10 6.8 C8 6.8 6.5 8 6.5 10 V17 Z" fill="currentColor" stroke="#3a1909" stroke-width="1.8" stroke-linejoin="round"/>
+                </svg>
+              </span>
+              <!-- Rio de chocolate (s=90) -->
+              <span class="trilha-marco" data-pos="0.25" style="left: 25%" title="Rio de Chocolate">
+                <svg viewBox="0 0 20 20">
+                  <path d="M10 2.5 C10 2.5 4.2 9.4 4.2 13 C4.2 16.2 6.8 18 10 18 C13.2 18 15.8 16.2 15.8 13 C15.8 9.4 10 2.5 10 2.5 Z" fill="currentColor" stroke="#3a1909" stroke-width="1.8" stroke-linejoin="round"/>
+                </svg>
+              </span>
+              <!-- Floresta dos cogumelos (s=152) -->
+              <span class="trilha-marco" data-pos="0.42" style="left: 42%" title="Floresta Encantada">
+                <svg viewBox="0 0 20 20">
+                  <path d="M7.5 11.5 V17.2 H12.5 V11.5 Z" fill="#fff3d6" stroke="#3a1909" stroke-width="1.6" stroke-linejoin="round"/>
+                  <path d="M2.5 12 C2.8 6.2 6 3 10 3 C14 3 17.2 6.2 17.5 12 Z" fill="currentColor" stroke="#3a1909" stroke-width="1.8" stroke-linejoin="round"/>
+                </svg>
+              </span>
+              <!-- Território dos dinossauros (s=222) -->
+              <span class="trilha-marco" data-pos="0.61" style="left: 61%" title="Território dos Dinossauros">
+                <svg viewBox="0 0 20 20">
+                  <path d="M3 14.5 C4.5 11.2 7.2 9.5 10.6 9.5 L12.5 5.2 L16.8 4.8 L17.6 7.5 L14.5 8.8 L14.2 14.8 H11.8 V12.6 H8.2 V14.8 H5.5 L4.2 16 Z" fill="currentColor" stroke="#3a1909" stroke-width="1.7" stroke-linejoin="round"/>
+                </svg>
+              </span>
+              <!-- Estátua de chegada (s=366) -->
+              <span class="trilha-marco" data-pos="0.98" style="left: 98%" title="Chegada">
+                <svg viewBox="0 0 20 20">
+                  <path d="M10 2 L12.3 7.2 L17.8 7.8 L13.6 11.5 L14.8 17 L10 14.1 L5.2 17 L6.4 11.5 L2.2 7.8 L7.7 7.2 Z" fill="currentColor" stroke="#3a1909" stroke-width="1.7" stroke-linejoin="round"/>
+                </svg>
+              </span>
+            </div>
+
+            <div class="trilha-cursor" id="trilha-cursor" aria-hidden="true">
+              <div class="trilha-cabeca" id="trilha-cabeca-wrap">
+                <img id="trilha-cabeca-img" class="trilha-cabeca-img" src="./img/hd/retrato.png" alt="" width="28" height="28">
+                <svg class="trilha-cabeca-fallback" viewBox="0 0 32 32">
+                  <circle cx="16" cy="18" r="10" fill="#ffd2a6" stroke="#3a1909" stroke-width="2.2"/>
+                  <path d="M6 15 C6 7 11 4 16 4 C21 4 26 7 26 15 Z" fill="#1e5bc6" stroke="#3a1909" stroke-width="2.2"/>
+                  <path d="M8 14 Q16 11 28 15 L25 18 Q16 15 8 16 Z" fill="#ffd23f" stroke="#3a1909" stroke-width="1.8"/>
+                  <circle cx="12.8" cy="18.5" r="1.6" fill="#2b1307"/>
+                  <circle cx="19.2" cy="18.5" r="1.6" fill="#2b1307"/>
+                </svg>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Superior direito: bombons, combo com fogo dourado e caixas retráteis -->
+        <div class="hud-dir">
+          <div class="hud-bombons-linha">
+            <div class="hud-combo" id="hud-combo" aria-live="polite" aria-hidden="true">
+              <svg class="combo-fogo" viewBox="0 0 44 48" aria-hidden="true">
+                <defs>
+                  <linearGradient id="fogo-ext" x1="0" y1="1" x2="0" y2="0">
+                    <stop offset="0%" stop-color="#ff5a14"/>
+                    <stop offset="55%" stop-color="#ffad1f"/>
+                    <stop offset="100%" stop-color="#fff49e"/>
+                  </linearGradient>
+                  <linearGradient id="fogo-int" x1="0" y1="1" x2="0" y2="0">
+                    <stop offset="0%" stop-color="#ffbe2e"/>
+                    <stop offset="100%" stop-color="#ffffff"/>
+                  </linearGradient>
+                </defs>
+                <path d="M22 4 C26 13 36 16 37 28 C38 38 30 45 22 45 C13 45 6 38 7 28 C8 20 13 17 14 11 C17 15 19 14 22 4 Z" fill="url(#fogo-ext)" stroke="#3a1909" stroke-width="2.4" stroke-linejoin="round"/>
+                <path d="M22 17 C25 23 30 25 30 32 C30 38 26 42 22 42 C18 42 14 38 14 32 C14 27 18 24 22 17 Z" fill="url(#fogo-int)"/>
+              </svg>
+              <span class="combo-valor" id="val-combo">x2</span>
+            </div>
+
+            <div class="hud-contador-bombom" title="Bombons">
+              <svg class="icone-bombom" viewBox="0 0 56 44" aria-hidden="true">
+                <defs>
+                  <linearGradient id="papel-ouro" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#fff5b8"/>
+                    <stop offset="45%" stop-color="#ffbe26"/>
+                    <stop offset="100%" stop-color="#c46a08"/>
+                  </linearGradient>
+                  <radialGradient id="choc-bola" cx="38%" cy="32%" r="68%">
+                    <stop offset="0%" stop-color="#a85a2c"/>
+                    <stop offset="52%" stop-color="#6b3214"/>
+                    <stop offset="100%" stop-color="#3c1808"/>
+                  </radialGradient>
+                </defs>
+                <!-- Pontas torcidas do papel dourado -->
+                <path d="M3 11 L15 18 L15 26 L3 33 L8 22 Z" fill="url(#papel-ouro)" stroke="#3a1909" stroke-width="2.6" stroke-linejoin="round"/>
+                <path d="M53 11 L41 18 L41 26 L53 33 L48 22 Z" fill="url(#papel-ouro)" stroke="#3a1909" stroke-width="2.6" stroke-linejoin="round"/>
+                <path d="M7 18 L14 21 M7 26 L14 23 M49 18 L42 21 M49 26 L42 23" stroke="#994b04" stroke-width="1.6" stroke-linecap="round"/>
+                <!-- Corpo do bombom -->
+                <ellipse cx="28" cy="22" rx="14.5" ry="13.2" fill="url(#choc-bola)" stroke="#3a1909" stroke-width="2.8"/>
+                <!-- Faixa dourada central -->
+                <path d="M17 13.5 C23 11 33 11 39 13.5 L39 30.5 C33 33 23 33 17 30.5 Z" fill="url(#papel-ouro)" stroke="#3a1909" stroke-width="2.2" stroke-linejoin="round"/>
+                <!-- Faixa marrom central elegante -->
+                <path d="M23.5 11.4 H32.5 V32.6 H23.5 Z" fill="#6b3214" stroke="#3a1909" stroke-width="1.6"/>
+                <!-- Brilhos especulares -->
+                <ellipse cx="21" cy="17.5" rx="3.4" ry="1.8" transform="rotate(-24 21 17.5)" fill="#fff9e2" opacity="0.9"/>
+                <circle cx="34.5" cy="26.5" r="1.4" fill="#fff4c4" opacity="0.7"/>
+              </svg>
+              <span class="hud-numero-grande" id="val-bombons">0</span>
+            </div>
+          </div>
+
+          <!-- Caixas: aparece por 3 s quando muda e depois recolhe -->
+          <div class="hud-caixas" id="hud-caixas" title="Caixotes" aria-live="polite">
+            <svg class="icone-caixa" viewBox="0 0 40 40" aria-hidden="true">
+              <defs>
+                <linearGradient id="madeira-f" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#f2b563"/>
+                  <stop offset="100%" stop-color="#c47427"/>
+                </linearGradient>
+              </defs>
+              <rect x="4" y="4" width="32" height="32" rx="5" fill="#9a541a" stroke="#3a1909" stroke-width="2.8"/>
+              <rect x="9" y="9" width="22" height="22" rx="2.5" fill="url(#madeira-f)" stroke="#3a1909" stroke-width="2.2"/>
+              <line x1="10" y1="10" x2="30" y2="30" stroke="#5c2b0e" stroke-width="2.6" stroke-linecap="round"/>
+              <line x1="30" y1="10" x2="10" y2="30" stroke="#5c2b0e" stroke-width="2.6" stroke-linecap="round"/>
+              <circle cx="7.5" cy="7.5" r="1.5" fill="#ffd86e"/>
+              <circle cx="32.5" cy="7.5" r="1.5" fill="#ffd86e"/>
+              <circle cx="7.5" cy="32.5" r="1.5" fill="#ffd86e"/>
+              <circle cx="32.5" cy="32.5" r="1.5" fill="#ffd86e"/>
+            </svg>
+            <span class="hud-numero-medio" id="val-caixas">0/0</span>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Cartão de nome de fase / aviso de zona -->
+      <div id="hud-aviso" class="hud-aviso" role="status" aria-live="assertive">
+        <div class="aviso-mascara">
+          <span class="aviso-texto" id="hud-aviso-texto"></span>
+        </div>
+        <div class="aviso-linha" aria-hidden="true">
+          <span class="aviso-diamante"></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Controles virtuais de toque (somente em telas de toque) -->
+    <div id="controles-toque" class="controles-toque" aria-label="Controles de toque">
+      <div id="joy-base" class="joy-base">
+        <div class="joy-anel"></div>
+        <div id="joy-knob" class="joy-knob"></div>
+      </div>
+
+      <div class="botoes-toque">
+        <button id="btn-girar" class="btn-toque btn-toque-girar" type="button">GIRAR</button>
+        <button id="btn-pular" class="btn-toque btn-toque-pular" type="button">PULAR</button>
+      </div>
+    </div>
+
+    <!-- Tela de pausa -->
+    <section id="tela-pausa" class="tela-cheia tela-modal" aria-label="Jogo pausado">
+      <div class="placa-modal placa-pausa">
+        <div class="placa-ornamento" aria-hidden="true"></div>
+        <h2 class="modal-titulo" data-texto="PAUSA">PAUSA</h2>
+        <div class="modal-botoes">
+          <button id="btn-continuar" class="btn-principal" type="button">
+            <span class="btn-face">CONTINUAR</span>
+          </button>
+          <button id="btn-reiniciar" class="btn-secundario" type="button">
+            <span class="btn-face">REINICIAR</span>
+          </button>
+        </div>
+        <div class="modal-controles">
+          <span class="tecla">Setas</span> ou <span class="tecla">WASD</span> andar,
+          <span class="tecla">Espaço</span> pular,
+          <span class="tecla">X</span> girar,
+          <span class="tecla">M</span> som
+        </div>
+      </div>
+    </section>
+
+    <!-- Tela de fim de fase -->
+    <section id="tela-fim" class="tela-cheia tela-modal" aria-label="Fase completa">
+      <div class="placa-modal placa-fim">
+        <div class="fim-estrelas" id="fim-estrelas" aria-label="Estrelas conquistadas">
+          <div class="estrela-slot" data-estrela="0">
+            <span class="estrela-onda" aria-hidden="true"></span>
+            <svg class="estrela-svg" viewBox="0 0 64 64" aria-hidden="true">
+              <defs>
+                <linearGradient id="est-ouro-0" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#fff8c4"/>
+                  <stop offset="50%" stop-color="#ffd036"/>
+                  <stop offset="100%" stop-color="#d87d0a"/>
+                </linearGradient>
+              </defs>
+              <path class="estrela-corpo" d="M32 5 L39.8 21.8 L58 24.2 L44.6 36.8 L48 55 L32 46.2 L16 55 L19.4 36.8 L6 24.2 L24.2 21.8 Z" fill="url(#est-ouro-0)" stroke="#3a1909" stroke-width="3.4" stroke-linejoin="round"/>
+              <path class="estrela-brilho" d="M32 11 L36.6 21.6 L25.5 24 Z" fill="#ffffff" opacity="0.45"/>
+            </svg>
+          </div>
+          <div class="estrela-slot estrela-central" data-estrela="1">
+            <span class="estrela-onda" aria-hidden="true"></span>
+            <svg class="estrela-svg" viewBox="0 0 64 64" aria-hidden="true">
+              <defs>
+                <linearGradient id="est-ouro-1" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#fff8c4"/>
+                  <stop offset="50%" stop-color="#ffd036"/>
+                  <stop offset="100%" stop-color="#d87d0a"/>
+                </linearGradient>
+              </defs>
+              <path class="estrela-corpo" d="M32 5 L39.8 21.8 L58 24.2 L44.6 36.8 L48 55 L32 46.2 L16 55 L19.4 36.8 L6 24.2 L24.2 21.8 Z" fill="url(#est-ouro-1)" stroke="#3a1909" stroke-width="3.4" stroke-linejoin="round"/>
+              <path class="estrela-brilho" d="M32 11 L36.6 21.6 L25.5 24 Z" fill="#ffffff" opacity="0.45"/>
+            </svg>
+          </div>
+          <div class="estrela-slot" data-estrela="2">
+            <span class="estrela-onda" aria-hidden="true"></span>
+            <svg class="estrela-svg" viewBox="0 0 64 64" aria-hidden="true">
+              <defs>
+                <linearGradient id="est-ouro-2" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#fff8c4"/>
+                  <stop offset="50%" stop-color="#ffd036"/>
+                  <stop offset="100%" stop-color="#d87d0a"/>
+                </linearGradient>
+              </defs>
+              <path class="estrela-corpo" d="M32 5 L39.8 21.8 L58 24.2 L44.6 36.8 L48 55 L32 46.2 L16 55 L19.4 36.8 L6 24.2 L24.2 21.8 Z" fill="url(#est-ouro-2)" stroke="#3a1909" stroke-width="3.4" stroke-linejoin="round"/>
+              <path class="estrela-brilho" d="M32 11 L36.6 21.6 L25.5 24 Z" fill="#ffffff" opacity="0.45"/>
+            </svg>
+          </div>
+        </div>
+
+        <h2 class="fim-titulo" data-texto="FASE COMPLETA!">FASE COMPLETA!</h2>
+
+        <div class="medalha-bloco">
+          <div id="fim-medalha-icone" class="medalha-icone" aria-hidden="true"></div>
+          <div class="medalha-info">
+            <div id="fim-medalha-nome" class="medalha-nome">MEDALHA DE OURO</div>
+            <div id="fim-medalha-frase" class="medalha-frase">Você brilhou pela Terra Mágica inteira!</div>
+          </div>
+        </div>
+
+        <div class="fim-grade">
+          <div class="fim-item">
+            <span class="fim-rotulo">Bombons</span>
+            <strong class="fim-numero" id="fim-bombons">0 / 0</strong>
+          </div>
+          <div class="fim-item">
+            <span class="fim-rotulo">Caixotes</span>
+            <strong class="fim-numero" id="fim-caixas">0 / 0</strong>
+          </div>
+          <div class="fim-item">
+            <span class="fim-rotulo">Tempo</span>
+            <strong class="fim-numero" id="fim-tempo">00:00</strong>
+          </div>
+          <div class="fim-item">
+            <span class="fim-rotulo">Quedas</span>
+            <strong class="fim-numero" id="fim-quedas">0</strong>
+          </div>
+        </div>
+
+        <div class="modal-botoes">
+          <button id="btn-repetir" class="btn-principal" type="button">
+            <span class="btn-face">JOGAR DE NOVO</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Cortina de transição (fade) -->
+    <div id="tela-fade" class="tela-fade" aria-hidden="true"></div>
+  </div>
+
+  <script type="module" src="./js/jogo.js"></script>
+</body>
+</html>
