@@ -1418,6 +1418,88 @@ body {
   display: block;
 }
 
+.joy-zona {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 55%;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.btn-pausa {
+  position: absolute;
+  right: max(16px, env(safe-area-inset-right));
+  top: 88px;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 210, 74, 0.8);
+  background: rgba(58, 25, 9, 0.62);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  pointer-events: auto;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+.btn-pausa span {
+  width: 5px;
+  height: 17px;
+  border-radius: 2px;
+  background: #ffe9ae;
+}
+
+.cam-bloco {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 12px;
+}
+
+.cam-rotulo {
+  font-weight: 800;
+  color: #ffe9ae;
+}
+
+.cam-opcoes {
+  display: flex;
+  gap: 6px;
+}
+
+.cam-opcao {
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 2px solid rgba(255, 210, 74, 0.45);
+  background: rgba(30, 11, 3, 0.55);
+  color: #ffe9c9;
+  font: 800 0.95rem var(--fonte-texto, Nunito, sans-serif);
+  cursor: pointer;
+}
+
+.cam-opcao[aria-pressed='true'] {
+  background: #ffd038;
+  border-color: #fff0b0;
+  color: var(--cacau-escuro);
+}
+
+.cam-opcao:focus-visible,
+.btn-pausa:focus-visible {
+  outline: 3px solid #fff4b8;
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+  .placa-pausa .modal-controles {
+    display: none;
+  }
+}
+
 .joy-base {
   position: absolute;
   left: max(18px, env(safe-area-inset-left));
@@ -1428,11 +1510,18 @@ body {
   background: rgba(58, 25, 9, 0.42);
   border: 3.5px solid rgba(255, 210, 74, 0.75);
   box-shadow: 0 6px 16px rgba(20, 7, 1, 0.42);
-  pointer-events: auto;
-  touch-action: none;
+  pointer-events: none;
+  opacity: 0.55;
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+/* Parado mostra onde fica; com o dedo na tela, vai para baixo do dedo */
+.joy-base.ativo {
+  bottom: auto;
+  opacity: 1;
+  translate: -50% -50%;
 }
 
 .joy-anel {

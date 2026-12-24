@@ -171,7 +171,10 @@ function atualizarVisibilidadeToque() {
   if (!el.controlesToque) return;
   const mostrar = dispositivoToque && emJogo && !pausado;
   el.controlesToque.classList.toggle('visivel', mostrar);
-  if (!mostrar) limparToque();
+  if (!mostrar) {
+    soltarJoystick();
+    limparToque();
+  }
 }
 
 function pulsarElemento(elemento) {
@@ -383,65 +386,74 @@ window.addEventListener(
   { passive: true }
 );
 
+// Direcional flutuante: nasce onde o dedo encosta (metade esquerda) e acompanha se ele passar do limite
+let soltarJoystick = () => {};
 function configurarJoystick() {
-  if (!el.joyBase || !el.joyKnob) return;
+  const zona = document.getElementById('joy-zona');
+  if (!zona || !el.joyBase || !el.joyKnob) return;
   let idAtivo = null;
-  let centroX = 0;
-  let centroY = 0;
-  let raioMax = 42;
+  let cx = 0;
+  let cy = 0;
+  let raio = 42;
 
-  function atualizarPosicao(clientX, clientY) {
-    const dx = clientX - centroX;
-    const dy = clientY - centroY;
+  function mover(x, y) {
+    let dx = x - cx;
+    let dy = y - cy;
     const dist = Math.hypot(dx, dy);
-    const limitado = Math.min(dist, raioMax);
-    const ang = dist > 0.001 ? Math.atan2(dy, dx) : 0;
-
-    const px = Math.cos(ang) * limitado;
-    const py = Math.sin(ang) * limitado;
-    el.joyKnob.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px)`;
-
-    const norm = limitado / raioMax;
-    if (norm < 0.12) {
-      toque.x = 0;
-      toque.y = 0;
-    } else {
-      toque.x = Number((px / raioMax).toFixed(3));
-      // y positivo = para frente (arrastar para cima na tela)
-      toque.y = Number((-py / raioMax).toFixed(3));
+    if (dist > raio) {
+      const sobra = (dist - raio) / dist;
+      cx += dx * sobra;
+      cy += dy * sobra;
+      dx = x - cx;
+      dy = y - cy;
     }
+    el.joyBase.style.left = `${cx.toFixed(1)}px`;
+    el.joyBase.style.top = `${cy.toFixed(1)}px`;
+    el.joyKnob.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
+    const parado = Math.hypot(dx, dy) < raio * 0.12;
+    toque.x = parado ? 0 : dx / raio;
+    toque.y = parado ? 0 : -dy / raio; // positivo = para cima na tela
   }
 
-  function encerrar(e) {
-    if (e.pointerId !== idAtivo) return;
+  soltarJoystick = () => {
     idAtivo = null;
     toque.x = 0;
     toque.y = 0;
-    el.joyKnob.style.transform = 'translate(0px, 0px)';
-  }
+    el.joyBase.classList.remove('ativo');
+    el.joyBase.style.left = '';
+    el.joyBase.style.top = '';
+    el.joyKnob.style.transform = '';
+  };
+  const encerrar = (e) => { if (e.pointerId === idAtivo) soltarJoystick(); };
 
-  el.joyBase.addEventListener('pointerdown', (e) => {
+  zona.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse') { // notebook com tela de toque: clique continua girando
+      toque.giro = true;
+      setTimeout(() => { toque.giro = false; }, 90);
+      return;
+    }
     if (idAtivo !== null) return;
     e.preventDefault();
     som.iniciar();
     idAtivo = e.pointerId;
-    el.joyBase.setPointerCapture(e.pointerId);
-    const r = el.joyBase.getBoundingClientRect();
-    centroX = r.left + r.width * 0.5;
-    centroY = r.top + r.height * 0.5;
-    raioMax = Math.max(26, r.width * 0.34);
-    atualizarPosicao(e.clientX, e.clientY);
+    try { zona.setPointerCapture(e.pointerId); } catch { /* ponteiro ja solto */ }
+    const tam = el.joyBase.offsetWidth;
+    raio = Math.max(26, tam * 0.36);
+    // nasce inteiro dentro da tela
+    const m = tam * 0.5 + 6;
+    cx = Math.max(m, e.clientX);
+    cy = Math.min(window.innerHeight - m, Math.max(m, e.clientY));
+    el.joyBase.classList.add('ativo');
+    mover(cx, cy);
   });
-
-  el.joyBase.addEventListener('pointermove', (e) => {
+  zona.addEventListener('pointermove', (e) => {
     if (e.pointerId !== idAtivo) return;
     e.preventDefault();
-    atualizarPosicao(e.clientX, e.clientY);
+    mover(e.clientX, e.clientY);
   });
-
-  el.joyBase.addEventListener('pointerup', encerrar);
-  el.joyBase.addEventListener('pointercancel', encerrar);
-  el.joyBase.addEventListener('lostpointercapture', encerrar);
+  zona.addEventListener('pointerup', encerrar);
+  zona.addEventListener('pointercancel', encerrar);
+  zona.addEventListener('lostpointercapture', encerrar);
 }
 
 function configurarBotaoToque(botao, campo) {
@@ -722,6 +734,30 @@ export const hud = {
         el.hudAviso.classList.remove('visivel', 'aviso-perseguicao');
       }
     }, durMs);
+  },
+
+  // Botoes de angulo de camera na pausa
+  cameras(lista, atual, aoEscolher) {
+    const caixa = document.getElementById('cam-opcoes');
+    if (!caixa) return;
+    caixa.replaceChildren(...lista.map((c) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'cam-opcao';
+      b.textContent = c.nome;
+      b.setAttribute('aria-pressed', String(c.id === atual));
+      b.addEventListener('click', () => {
+        som.clique();
+        aoEscolher(c.id);
+        for (const o of caixa.children) o.setAttribute('aria-pressed', String(o === b));
+      });
+      return b;
+    }));
+  },
+
+  aoPausar(cb) {
+    const b = document.getElementById('btn-pausa');
+    if (b) b.addEventListener('click', () => { som.clique(); cb(); });
   },
 
   pausa(ativo, callbacks = {}) {

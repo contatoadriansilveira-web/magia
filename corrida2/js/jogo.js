@@ -1026,6 +1026,23 @@ let fimMostrado = false;
 
 // Estado da perseguicao do Triceratops
 let perseguicaoAtiva = false;
+let esperaVirada = 0;      // tempo com o dino ja no chocolate, antes de a camera virar
+let travaFrente = false;   // depois da virada, a direcao segurada continua valendo "em frente"
+
+// Angulos de camera escolhidos na pausa. pers = distancia/altura na perseguicao
+const CAMERAS = [
+  { id: 'perto', nome: 'Perto', dist: 4.7, alt: 2.7, alvo: 1.2, pers: 9.8, persAlt: 3.9 },
+  { id: 'media', nome: 'Média', dist: 5.8, alt: 3.25, alvo: 1.25, pers: 10.6, persAlt: 4.2 },
+  { id: 'longe', nome: 'Longe', dist: 7.5, alt: 4.0, alvo: 1.35, pers: 12, persAlt: 4.5 },
+  { id: 'cima', nome: 'De cima', dist: 6.2, alt: 6.3, alvo: 0.6, pers: 11, persAlt: 6.4 },
+];
+let camEscolhida = CAMERAS[1];
+try { camEscolhida = CAMERAS.find((c) => c.id === localStorage.getItem('valdirzinho-camera')) || camEscolhida; } catch { /* sem armazenamento */ }
+function escolherCamera(id) {
+  camEscolhida = CAMERAS.find((c) => c.id === id) || camEscolhida;
+  try { localStorage.setItem('valdirzinho-camera', camEscolhida.id); } catch { /* sem armazenamento */ }
+  if (jogador && (estado === 'jogando' || estado === 'pausado')) atualizarCamera(0, true);
+}
 let perseguicaoConcluida = false;
 let triceratops = null;
 let coracoesTri = [];
@@ -1701,6 +1718,8 @@ function perderVidaOuRecarregar() {
 }
 
 function resetarEstadoPerseguicao() {
+  esperaVirada = 0;
+  travaFrente = false;
   perseguicaoAtiva = false;
   triceratops.ativo = false;
   triceratops.caindoNoLago = false;
@@ -1804,6 +1823,8 @@ function aplicarDanoAoJogador(origemX, origemZ) {
 function iniciarPerseguicao() {
   if (perseguicaoAtiva || perseguicaoConcluida) return;
   perseguicaoAtiva = true;
+  esperaVirada = 0;
+  travaFrente = false;
   triceratops.ativo = true;
   triceratops.caindoNoLago = false;
   triceratops.boiando = false;
@@ -2249,6 +2270,7 @@ function atualizarTriceratops(dt) {
       som.splash();
       particulas.splashChocolate(triceratops.x, Y_CHOCOLATE, -triceratops.s, 30, 1.55);
       tremorCam = 0.28;
+      hud.aviso('O Triceratops caiu no chocolate!', 3.0);
     }
     return;
   }
@@ -2260,6 +2282,8 @@ function atualizarTriceratops(dt) {
   let velTri = 6.9;
   if (dist > 13) velTri = 7.8;
   else if (dist < 4) velTri = 6.0;
+  // Jogador ja esta em terra firme: o dino dispara e se joga no ultimo buraco
+  if (jogador.s >= PERSEGUICAO.b) velTri = 17;
 
   triceratops.s += velTri * dt;
 
@@ -2291,10 +2315,6 @@ function atualizarTriceratops(dt) {
       // Cai no ultimo lago de chocolate
       triceratops.caindoNoLago = true;
       triceratops.vy = 4.2;
-      perseguicaoAtiva = false;
-      perseguicaoConcluida = true;
-      som.musica('parque');
-      hud.aviso('O Triceratops caiu no chocolate!', 3.0);
       return;
     }
   }
@@ -2345,7 +2365,7 @@ function atualizarTriceratops(dt) {
   }
 
   // Checa se alcancou o jogador
-  if (estado === 'jogando' && !emTransicaoRespawn) {
+  if (estado === 'jogando' && !emTransicaoRespawn && jogador.s < PERSEGUICAO.b) {
     if (
       Math.abs(jogador.s - triceratops.s) < 2.15 &&
       Math.abs(jogador.pos.x - triceratops.x) < 1.85 &&
@@ -2354,19 +2374,29 @@ function atualizarTriceratops(dt) {
       voltarAoCheckpoint('triceratops');
     }
   }
+}
 
-  // Jogador pulou o ultimo buraco e chegou em 334.5: encerra perseguicao e derruba dino no chocolate
-  if (jogador.s >= PERSEGUICAO.b) {
-    perseguicaoAtiva = false;
-    perseguicaoConcluida = true;
+// A camera so vira com o jogador em terra firme e o dino ja no chocolate
+function atualizarFimPerseguicao(dt) {
+  if (!perseguicaoAtiva || emTransicaoRespawn || jogador.s < PERSEGUICAO.b) return;
+  const longe = jogador.s > 353; // garantia: nunca chega na semente de costas
+  if (!longe) {
+    if (!triceratops.boiando || !jogador.noChao) return;
+    esperaVirada += dt;
+    if (esperaVirada < 0.35) return;
+  }
+  perseguicaoAtiva = false;
+  perseguicaoConcluida = true;
+  triceratops.ativo = false;
+  esperaVirada = 0;
+  travaFrente = Math.abs(_entrada.frente) > 0.2;
+  if (!triceratops.boiando && !triceratops.caindoNoLago) {
     triceratops.caindoNoLago = true;
     triceratops.s = Math.max(triceratops.s, 330.2);
-    triceratops.x = cx(332);
     triceratops.y = gy(330);
-    triceratops.vy = 4.6;
-    som.musica('parque');
-    hud.aviso('O Triceratops caiu no chocolate!', 3.0);
+    triceratops.vy = 4.2;
   }
+  som.musica('parque');
 }
 
 function atualizarMeta(dt) {
@@ -2504,6 +2534,7 @@ function passoFisico(dt) {
   atualizarBrigadeiros();
   atualizarDinos(dt);
   atualizarTriceratops(dt);
+  atualizarFimPerseguicao(dt);
   atualizarMeta(dt);
   particulas.atualizar(dt);
 
@@ -2551,7 +2582,18 @@ function atualizarFisicaJogador(dt) {
     dirX = -_entrada.direita; // camera na frente olhando para +z: direita da tela = -x
   } else {
     dirX = _entrada.direita;
-    dirZ = -_entrada.frente;
+    let frente = _entrada.frente;
+    if (travaFrente) {
+      if (Math.abs(frente) < 0.2) travaFrente = false; // soltou: comandos voltam ao normal
+      else frente = Math.abs(frente);
+    }
+    dirZ = -frente;
+    // Depois da perseguicao nao da para voltar para dentro do ultimo buraco
+    if (perseguicaoConcluida && j.s >= PERSEGUICAO.b - 0.5 && j.s < PERSEGUICAO.b + 0.8 && j.pos.y > -0.5) {
+      j.pos.z = -(PERSEGUICAO.b + 0.8);
+      if (j.vel.z > 0) j.vel.z = 0;
+      if (dirZ > 0) dirZ = 0;
+    }
   }
 
   const magDir = Math.hypot(dirX, dirZ);
@@ -2936,13 +2978,13 @@ function atualizarCamera(dt, instantaneo = false) {
   // Camera normal: atras 7.5 m, 4 m acima, olhando 4 m a frente, segue x em ~60%
   const xCamNorm = centro + (j.pos.x - centro) * 0.6;
   const xAlvoNorm = cx(s + 4) + (j.pos.x - centro) * 0.45;
-  _camPosNormal.set(xCamNorm, camYSuave + 4.0, j.pos.z + 7.5);
-  _camAlvoNormal.set(xAlvoNorm, camYSuave + 1.35, j.pos.z - 4.0);
+  _camPosNormal.set(xCamNorm, camYSuave + camEscolhida.alt, j.pos.z + camEscolhida.dist);
+  _camAlvoNormal.set(xAlvoNorm, camYSuave + camEscolhida.alvo, j.pos.z - 4.0);
 
   // Camera de perseguicao: 12 m a frente, 4.5 m acima, olhando para tras
   const xCamPers = cx(s + 10) + (j.pos.x - centro) * 0.45;
   const xAlvoPers = centro + (j.pos.x - centro) * 0.55;
-  _camPosPers.set(xCamPers, camYSuave + 4.5, j.pos.z - 12.0);
+  _camPosPers.set(xCamPers, camYSuave + camEscolhida.persAlt, j.pos.z - camEscolhida.pers);
   _camAlvoPers.set(xAlvoPers, camYSuave + 1.65, j.pos.z + 2.5);
 
   // Mistura com leve arco lateral durante a transicao para nao atravessar o personagem
@@ -3181,6 +3223,9 @@ function alternarMudo() {
   hud.aviso(mudoAtivo ? 'Som desligado' : 'Som ligado', 1.4);
 }
 
+hud.cameras(CAMERAS, camEscolhida.id, escolherCamera);
+hud.aoPausar(alternarPausa);
+
 window.addEventListener('keydown', (e) => {
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
     if (estado === 'jogando' || estado === 'pausado') e.preventDefault();
@@ -3190,6 +3235,12 @@ window.addEventListener('keydown', (e) => {
   if (!e.repeat) {
     if (e.code === 'KeyP' || e.code === 'Escape') {
       alternarPausa();
+      return;
+    }
+    if (e.code === 'KeyC') {
+      escolherCamera(CAMERAS[(CAMERAS.indexOf(camEscolhida) + 1) % CAMERAS.length].id);
+      hud.cameras(CAMERAS, camEscolhida.id, escolherCamera);
+      hud.aviso('Câmera: ' + camEscolhida.nome, 1.2);
       return;
     }
     if (e.code === 'KeyM') {

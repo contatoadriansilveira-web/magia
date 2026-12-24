@@ -344,6 +344,8 @@
 
     <!-- Controles virtuais de toque (somente em telas de toque) -->
     <div id="controles-toque" class="controles-toque" aria-label="Controles de toque">
+      <div id="joy-zona" class="joy-zona"></div>
+      <button id="btn-pausa" class="btn-pausa" type="button" aria-label="Pausar"><span></span><span></span></button>
       <div id="joy-base" class="joy-base">
         <div class="joy-anel"></div>
         <div id="joy-knob" class="joy-knob"></div>
@@ -368,10 +370,15 @@
             <span class="btn-face">REINICIAR</span>
           </button>
         </div>
+        <div class="cam-bloco">
+          <span class="cam-rotulo">Câmera</span>
+          <div id="cam-opcoes" class="cam-opcoes" role="group" aria-label="Ângulo da câmera"></div>
+        </div>
         <div class="modal-controles">
           <span class="tecla">Setas</span> ou <span class="tecla">WASD</span> andar,
           <span class="tecla">Espaço</span> pular,
           <span class="tecla">X</span> girar,
+          <span class="tecla">C</span> câmera,
           <span class="tecla">M</span> som
         </div>
       </div>
